@@ -70,6 +70,13 @@ class decision_engine
 			$reasons[] = 'random_gmail';
 		}
 
+		if (!empty($signals['hosting_provider']))
+		{
+			$contributions['hosting_provider'] = $this->weight('hosting', 20);
+			$score += $contributions['hosting_provider'];
+			$reasons[] = 'hosting_provider';
+		}
+
 		if (!empty($signals['sfs']))
 		{
 			$contributions['sfs_reputation'] = $this->weight('sfs', 80);

@@ -1,5 +1,22 @@
 # AntiSpam Guard Changelog
 
+## 3.3.91
+
+- New: hosting provider signal for the decision engine. When the sender's IP address belongs to a hosting provider or data centre (where bots, proxies and VPNs run), points are added to the score. Default weight 20: on its own it never reaches the review threshold, it only counts together with another signal. Whitelisted IPs are skipped.
+- The signal uses a local provider database: import the free DB-IP ASN Lite CSV or CSV.GZ in **Statistics > Local provider database**. Lookups are local and nothing is sent anywhere. Until the file is imported the signal is idle.
+- Hosting is recognised by the network's organisation name (built-in list of hosting brands and generic words; access providers, universities and relay networks such as Cloudflare are left out). **Settings > Decision engine** has the switch, the weight and two ASN lists to correct it: "Also treat as hosting" and "Never treat as hosting".
+- Logs record the network (AS number and name) of each evaluated submission and show a "Hosting provider IP" badge. The IP investigation panel shows the network too, and the reason filter now also finds score-only signals stored in `matched_rules`.
+- Fixed: CSV exports left a quote that follows a backslash undoubled. In `decision_details` (JSON), a message such as `"The \"Confirm\" field..."` ended the field early and pushed `user_agent` into a 19th column in Excel and LibreOffice. Every CSV export (main logs, StopForumSpam logs, audit exports, IP reputation, rate limit, slow spam, configuration inventory, delivery history) now writes RFC 4180 lines: inner quotes doubled, CRLF line endings.
+- Block logs page reorganised: six columns instead of nine (who = username, e-mail and IP together; decision as a coloured badge with score and occurrences), about half the height per row and no horizontal overflow. User agent, network, score breakdown and phpBB messages moved to a "Details" fold in each row.
+- Block logs page: quick filter by final action (All / Blocked / Review / Simulation) with counts, exports next to it, filters folded until used, "Other exports" folded below the table, clean-up actions grouped, jump links to the StopForumSpam logs. The StopForumSpam tables scroll sideways on narrow screens instead of widening the page.
+- Added migration `v_3_3_91` and regression checks for the CSV writer, the provider index and the new signal.
+
+## 3.3.90
+
+- Converted all distributed files to UNIX (LF) line endings for EPV.
+- The JSON log export now streams through `php://output` instead of `echo`, as required by EPV (same output, same approach as the CSV exports).
+- Added migration `v_3_3_90` to record the new version.
+
 ## 3.3.89
 
 - Fixed contact form protection: the HoneyPot and timestamp fields now target the prosilver contact form (`form="post"`). Previously they were never submitted, so every legitimate contact message was blocked when the protection was enabled.

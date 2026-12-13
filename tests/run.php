@@ -28,12 +28,14 @@ require_once __DIR__ . '/../service/sfs_log.php';
 require_once __DIR__ . '/../service/sfs_decision.php';
 require_once __DIR__ . '/../service/ip_rate_limit.php';
 require_once __DIR__ . '/../service/ip_reputation.php';
+require_once __DIR__ . '/../service/hosting_index.php';
 require_once __DIR__ . '/../acp/settings_helper.php';
 
 use mundophpbb\antispamguard\acp\settings_helper;
 use mundophpbb\antispamguard\service\atomic_store;
 use mundophpbb\antispamguard\service\decision_engine;
 use mundophpbb\antispamguard\service\form_guard;
+use mundophpbb\antispamguard\service\hosting_index;
 use mundophpbb\antispamguard\service\ip_rate_limit;
 use mundophpbb\antispamguard\service\ip_reputation;
 use mundophpbb\antispamguard\service\registration_policy;
@@ -666,6 +668,59 @@ if (class_exists('SQLite3'))
 	$third_sfs_log_id = $real_sfs_log->add('register', '203.0.113.20', 'different@example.test', 'sameuser', $sfs_decision_row);
 	asg_assert($third_sfs_log_id !== $first_sfs_log_id && (int) $db->scalar('SELECT COUNT(*) FROM phpbb_antispamguard_sfs_log') === 2, 'SFS retries with a different e-mail must remain separate even behind the same IP.');
 }
+
+// CSV export: inner quotes are doubled, also after a backslash (JSON columns).
+$csv_stream = fopen('php://memory', 'w+');
+$csv_details = '{"errors":["O campo \\"Confirmar\\" deve ser preenchido."],"sfs_analyzed":false}';
+settings_helper::write_csv_row($csv_stream, array(7, 'register', $csv_details, 'Mozilla/5.0 (X11; Linux x86_64)', "line1\nline2", '', true));
+rewind($csv_stream);
+$csv_line = stream_get_contents($csv_stream);
+rewind($csv_stream);
+$csv_parsed = fgetcsv($csv_stream, 0, ',', '"', '');
+fclose($csv_stream);
+asg_assert(is_array($csv_parsed) && count($csv_parsed) === 7, 'CSV rows with JSON details must keep their column count.');
+asg_assert($csv_parsed[2] === $csv_details && json_decode($csv_parsed[2], true) !== null, 'CSV must round-trip JSON details containing escaped quotes.');
+asg_assert($csv_parsed[3] === 'Mozilla/5.0 (X11; Linux x86_64)' && $csv_parsed[4] === "line1\nline2" && $csv_parsed[6] === '1', 'CSV must keep the columns after a JSON field aligned.');
+asg_assert(strpos($csv_line, '\\""Confirmar\\""') !== false && substr($csv_line, -2) === "\r\n", 'CSV must double inner quotes and end lines with CRLF.');
+
+// Hosting provider signal: name classification, local index and score.
+asg_assert(hosting_index::is_hosting_name('DigitalOcean, LLC') && hosting_index::is_hosting_name('Example Hosting Ltda') && hosting_index::is_hosting_name('Akamai Connected Cloud'), 'Hosting brands and generic hosting names must be recognised.');
+asg_assert(!hosting_index::is_hosting_name('Cloudflare, Inc.') && !hosting_index::is_hosting_name('Claro NXT Telecomunicacoes Ltda') && !hosting_index::is_hosting_name('Cloud Net Telecom Provedor') && !hosting_index::is_hosting_name(''), 'Access providers and relay networks must not be taken for hosting.');
+asg_assert(hosting_index::parse_asn_list("AS16509, 14061\n# note 99\nfoo 14061 0") === array(16509, 14061), 'ASN lists must accept AS prefixes, ignore comments and drop duplicates.');
+
+$asn_root = sys_get_temp_dir() . '/asg-asn-test-' . getmypid() . '/';
+@mkdir($asn_root . 'store', 0700, true);
+$asn_csv = $asn_root . 'asn.csv';
+file_put_contents($asn_csv, "1.0.0.0,1.0.0.255,13335,\"Cloudflare, Inc.\"\n"
+	. "5.9.0.0,5.9.255.255,24940,Hetzner Online GmbH\n"
+	. "177.0.0.0,177.3.255.255,28573,\"Claro NXT Telecomunicacoes Ltda\"\n"
+	. "203.0.113.0,203.0.113.255,64500,\"Acme \"\"Fast\"\" Servers, LLC\"\n"
+	. "2a01:4f8::,2a01:4f8:ffff:ffff:ffff:ffff:ffff:ffff,24940,Hetzner Online GmbH\n");
+$asn_index = new hosting_index($asn_root);
+asg_assert(!$asn_index->available() && $asn_index->lookup('5.9.1.1') === null, 'Without an imported database the hosting index must stay idle.');
+asg_assert($asn_index->import($asn_csv) === 5 && $asn_index->available() && $asn_index->total_ranges() === 5, 'The ASN CSV must be imported with IPv4 and IPv6 ranges.');
+$asn_hit = $asn_index->lookup('5.9.77.3');
+asg_assert(is_array($asn_hit) && $asn_hit['asn'] === 24940 && $asn_hit['hosting'] === true && $asn_hit['name'] === 'Hetzner Online GmbH', 'A hosting address must resolve to its network and be flagged.');
+$asn_home = $asn_index->lookup('177.1.2.3');
+asg_assert(is_array($asn_home) && $asn_home['asn'] === 28573 && $asn_home['hosting'] === false, 'A home access provider must not be flagged as hosting.');
+$asn_quoted = $asn_index->lookup('203.0.113.9');
+asg_assert(is_array($asn_quoted) && $asn_quoted['name'] === 'Acme "Fast" Servers, LLC' && $asn_quoted['hosting'] === true, 'Organisation names with commas and quotes must be read correctly.');
+asg_assert($asn_index->lookup('1.0.0.1')['hosting'] === false && $asn_index->lookup('2a01:4f8:1::5')['hosting'] === true && $asn_index->lookup('9.9.9.9') === null && $asn_index->lookup('192.168.1.1') === null, 'Relay networks, IPv6, unknown and private addresses must be handled.');
+asg_assert($asn_index->lookup('177.1.2.3', array(28573))['hosting'] === true && $asn_index->lookup('5.9.77.3', array(), array(24940))['hosting'] === false && $asn_index->lookup('5.9.77.3', array(24940), array(24940))['hosting'] === false, 'Administrator ASN lists must override the built-in classification, exclusions first.');
+file_put_contents($asn_csv, "5.9.0.0,5.9.255.255,notanumber,Broken\n");
+asg_assert($asn_index->import($asn_csv) === false && $asn_index->lookup('5.9.77.3')['asn'] === 24940, 'A malformed file must be refused and keep the previous database.');
+foreach (array('asn.csv', 'store/antispamguard-asn.dat', 'store/antispamguard-asn-names.dat') as $asn_file)
+{
+	@unlink($asn_root . $asn_file);
+}
+@rmdir($asn_root . 'store');
+@rmdir($asn_root);
+
+$hosting_engine = new decision_engine(new \phpbb\config\config(array('antispamguard_decision_engine_enabled' => 1)));
+$hosting_alone = $hosting_engine->evaluate(array('hosting_provider' => true));
+asg_assert($hosting_alone['score'] === 20 && $hosting_alone['action'] === 'allow' && in_array('hosting_provider', $hosting_alone['reasons'], true), 'The hosting signal alone must add 20 points and never reach review or block.');
+$hosting_combined = $hosting_engine->evaluate(array('hosting_provider' => true, 'timestamp_too_fast' => true));
+asg_assert($hosting_combined['score'] === 35 && $hosting_combined['action'] === 'log' && $hosting_combined['contributions']['hosting_provider'] === 20, 'The hosting signal must combine with other weak signals into a review.');
 
 if (!empty($failures))
 {

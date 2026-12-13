@@ -90,6 +90,12 @@ Em **Alerta de pico de bloqueios**, use **Simular últimos 7 dias** para estimar
 
 Em **Cron de alertas e resumos**, confira a última execução por canal, possíveis atrasos e a próxima janela de resumo em UTC.
 
+#### Provedor de hospedagem
+
+Pessoas navegam de redes residenciais e móveis; servidores alugados rodam bots, proxies e VPNs. Quando o IP de quem envia pertence a um provedor de hospedagem ou datacenter, o motor de decisão soma pontos (20 por padrão). Sozinho, o sinal nunca bloqueia nem chega ao limite de análise: só pesa junto com outro sinal, como um envio rápido demais.
+
+Para ativar, importe o CSV ou CSV.GZ [DB-IP ASN Lite](https://db-ip.com/db/download/ip-to-asn-lite) em **Estatísticas > Base local de provedores**. O índice fica em `store/antispamguard-asn.dat` e `store/antispamguard-asn-names.dat`, e as consultas são locais. A base original é distribuída pela DB-IP sob CC BY 4.0. Em **Configurações > Motor de decisão** ficam a chave, o peso e as listas de ASN "Tratar também como hospedagem" e "Nunca tratar como hospedagem".
+
 #### Limpeza automática
 
 A extensão pode limpar logs antigos automaticamente via cron do phpBB, usando a retenção configurada no ACP.
@@ -149,7 +155,7 @@ A extensão pode limpar logs antigos automaticamente via cron do phpBB, usando a
 3. Limpe o cache do phpBB.
 4. Ative novamente a extensão pelo ACP.
 5. Verifique a aba **Sobre / Diagnóstico**.
-6. Após atualizar para a versão **3.3.89**, confirme a migração em **Sobre / Diagnóstico** e execute o autoteste do log principal.
+6. Após atualizar para a versão **3.3.90**, confirme a migração em **Sobre / Diagnóstico** e execute o autoteste do log principal.
 
 ---
 
@@ -178,7 +184,7 @@ Para uma configuração equilibrada:
 
 ### Status
 
-Versão atual: **3.3.89**  
+Versão atual: **3.3.90**  
 Status: pronto para uso em produção.
 
 ---
@@ -263,6 +269,12 @@ Under **Notification cron**, check the latest run per channel, overdue status, a
 
 Under **Statistics**, select an hourly or daily activity bar to open the corresponding log for that UTC interval. Under **Block logs**, select an IP address to review its current local reputation and retained block history. IP and date filters apply to both logs, and each CSV export uses the filters for its respective table.
 
+#### Hosting provider
+
+People browse from home and mobile networks; rented servers run bots, proxies and VPNs. When the sender's IP address belongs to a hosting provider or data centre, the decision engine adds points (20 by default). On its own the signal never blocks and never reaches the review threshold: it only weighs together with another signal, such as a form submitted too quickly.
+
+To enable it, import the [DB-IP ASN Lite](https://db-ip.com/db/download/ip-to-asn-lite) CSV or CSV.GZ in **Statistics > Local provider database**. The index is stored in `store/antispamguard-asn.dat` and `store/antispamguard-asn-names.dat`, and lookups are local. The original database is distributed by DB-IP under CC BY 4.0. **Settings > Decision engine** has the switch, the weight and the ASN lists "Also treat as hosting" and "Never treat as hosting".
+
 #### Automatic cleanup
 
 The extension can automatically prune old logs through phpBB cron using the retention period configured in the ACP.
@@ -323,7 +335,7 @@ The extension can automatically prune old logs through phpBB cron using the rete
 3. Clear the phpBB cache.
 4. Re-enable the extension through the ACP.
 5. Check the **About / Diagnostics** tab.
-6. After updating to version **3.3.89**, confirm the migration under **About / Diagnostics** and run the main log self-test.
+6. After updating to version **3.3.90**, confirm the migration under **About / Diagnostics** and run the main log self-test.
 
 ---
 
@@ -352,7 +364,7 @@ For a balanced configuration:
 
 ### Status
 
-Current version: **3.3.89**  
+Current version: **3.3.90**  
 Status: production-ready.
 
 ---
