@@ -513,6 +513,17 @@ class main_module
 				$this->import_country_index($request, $user, $auth);
 				return;
 			}
+			if ($request->is_set_post('import_hosting'))
+			{
+				$this->import_hosting_index($request, $user, $auth);
+				return;
+			}
+			$hosting_index = $phpbb_container->get('mundophpbb.antispamguard.hosting_index');
+			$template->assign_vars(array(
+				'S_HOSTING_INDEX' => $hosting_index->available(),
+				'HOSTING_RANGES' => $hosting_index->total_ranges(),
+				'HOSTING_UPDATED' => $hosting_index->available() ? gmdate('Y-m-d H:i', $hosting_index->updated_at()) : '',
+			));
 			$this->show_stats($db, $template, $table_prefix, $request);
 			return;
 		}
@@ -848,6 +859,25 @@ class main_module
 			{
 				$config->set('antispamguard_decision_weight_ip_reputation', max(0, $request->variable('antispamguard_decision_weight_ip_reputation', 0)));
 			}
+			if ($request->is_set_post('antispamguard_decision_weight_hosting'))
+			{
+				$config->set('antispamguard_hosting_enabled', $request->variable('antispamguard_hosting_enabled', 1) ? 1 : 0);
+				$config->set('antispamguard_decision_weight_hosting', max(0, min(255, $request->variable('antispamguard_decision_weight_hosting', 20))));
+				foreach (array('antispamguard_hosting_asn_include', 'antispamguard_hosting_asn_exclude') as $asn_key)
+				{
+					// phpbb_config values hold 255 characters: keep the ASNs that fit.
+					$asn_value = '';
+					foreach (\mundophpbb\antispamguard\service\hosting_index::parse_asn_list($request->variable($asn_key, '', true)) as $asn)
+					{
+						if (strlen($asn_value) + strlen((string) $asn) + 1 > 250)
+						{
+							break;
+						}
+						$asn_value .= ($asn_value === '' ? '' : ',') . $asn;
+					}
+					$config->set($asn_key, $asn_value);
+				}
+			}
 			$config->set('antispamguard_slowspam_enabled', $request->variable('antispamguard_slowspam_enabled', 1));
 			$config->set('antispamguard_slowspam_window', max(60, $request->variable('antispamguard_slowspam_window', 1800)));
 			$config->set('antispamguard_slowspam_threshold', max(1, $request->variable('antispamguard_slowspam_threshold', 8)));
@@ -1023,6 +1053,11 @@ class main_module
 			'DECISION_WEIGHT_SFS' => isset($config['antispamguard_decision_weight_sfs']) ? (int) $config['antispamguard_decision_weight_sfs'] : 80,
 			'DECISION_WEIGHT_IP_REPUTATION' => isset($config['antispamguard_decision_weight_ip_reputation']) ? (int) $config['antispamguard_decision_weight_ip_reputation'] : 0,
 			'DECISION_WEIGHT_SLOWSPAM' => isset($config['antispamguard_decision_weight_slowspam']) ? (int) $config['antispamguard_decision_weight_slowspam'] : 15,
+			'HOSTING_ENABLED' => !isset($config['antispamguard_hosting_enabled']) || !empty($config['antispamguard_hosting_enabled']),
+			'DECISION_WEIGHT_HOSTING' => isset($config['antispamguard_decision_weight_hosting']) ? (int) $config['antispamguard_decision_weight_hosting'] : 20,
+			'HOSTING_ASN_INCLUDE' => isset($config['antispamguard_hosting_asn_include']) ? str_replace(',', ', ', (string) $config['antispamguard_hosting_asn_include']) : '',
+			'HOSTING_ASN_EXCLUDE' => isset($config['antispamguard_hosting_asn_exclude']) ? str_replace(',', ', ', (string) $config['antispamguard_hosting_asn_exclude']) : '',
+			'S_HOSTING_INDEX_READY' => $phpbb_container->get('mundophpbb.antispamguard.hosting_index')->available(),
 			'SLOWSPAM_ENABLED' => !isset($config['antispamguard_slowspam_enabled']) || !empty($config['antispamguard_slowspam_enabled']),
 			'SLOWSPAM_WINDOW' => isset($config['antispamguard_slowspam_window']) ? (int) $config['antispamguard_slowspam_window'] : 1800,
 			'SLOWSPAM_THRESHOLD' => isset($config['antispamguard_slowspam_threshold']) ? (int) $config['antispamguard_slowspam_threshold'] : 8,
@@ -1386,7 +1421,8 @@ class main_module
 				$this->get_settings_helper(),
 				$this->get_pagination_helper(),
 				$this->get_sfs_controller(),
-				$phpbb_container->get('mundophpbb.antispamguard.country_index')
+				$phpbb_container->get('mundophpbb.antispamguard.country_index'),
+				$phpbb_container->get('mundophpbb.antispamguard.hosting_index')
 			);
 		}
 		else
@@ -1432,6 +1468,39 @@ class main_module
 		trigger_error($user->lang('ACP_ANTISPAMGUARD_COUNTRY_IMPORTED', $count) . adm_back_link($this->u_action));
 	}
 
+	protected function import_hosting_index($request, $user, $auth)
+	{
+		global $phpbb_container;
+
+		if (!$auth->acl_get('a_board'))
+		{
+			trigger_error($user->lang('NOT_AUTHORISED'), E_USER_WARNING);
+			return;
+		}
+		if (!check_form_key('mundophpbb_antispamguard'))
+		{
+			trigger_error($user->lang('FORM_INVALID') . adm_back_link($this->u_action), E_USER_WARNING);
+			return;
+		}
+
+		$upload = $request->file('hosting_csv');
+		if (empty($upload['tmp_name']) || !isset($upload['error'], $upload['size'])
+			|| (int) $upload['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($upload['tmp_name'])
+			|| (int) $upload['size'] > \mundophpbb\antispamguard\service\hosting_index::MAX_UPLOAD)
+		{
+			trigger_error($user->lang('ACP_ANTISPAMGUARD_HOSTING_UPLOAD_ERROR') . adm_back_link($this->u_action), E_USER_WARNING);
+			return;
+		}
+
+		$count = $phpbb_container->get('mundophpbb.antispamguard.hosting_index')->import($upload['tmp_name']);
+		if ($count === false)
+		{
+			trigger_error($user->lang('ACP_ANTISPAMGUARD_HOSTING_IMPORT_ERROR') . adm_back_link($this->u_action), E_USER_WARNING);
+			return;
+		}
+		trigger_error($user->lang('ACP_ANTISPAMGUARD_HOSTING_IMPORTED', $count) . adm_back_link($this->u_action));
+	}
+
 	protected function show_stats($db, $template, $table_prefix, $request)
 	{
 		$this->get_logs_controller()->show_stats($db, $template, $table_prefix, $request);
@@ -1471,7 +1540,7 @@ class main_module
 			$output = fopen('php://output', 'w');
 			fwrite($output, "\xEF\xBB\xBF");
 
-			fputcsv($output, array(
+			\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, array(
 				'config_name',
 				'config_value',
 				'is_dynamic',
@@ -1491,7 +1560,7 @@ class main_module
 					$config_value = ((string) $config_value !== '') ? '[redacted:' . $this->mask_secret((string) $config_value) . ']' : '';
 				}
 
-				fputcsv($output, $this->get_settings_helper()->sanitize_csv_row(array(
+				\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, $this->get_settings_helper()->sanitize_csv_row(array(
 					$row['config_name'],
 					$config_value,
 					(int) $row['is_dynamic'],
@@ -1520,7 +1589,7 @@ class main_module
 			$output = fopen('php://output', 'w');
 			fwrite($output, "\xEF\xBB\xBF");
 
-			fputcsv($output, array(
+			\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, array(
 				'activity_id',
 				'ip',
 				'user_id',
@@ -1535,7 +1604,7 @@ class main_module
 
 			while ($row = $db->sql_fetchrow($result))
 			{
-				fputcsv($output, $this->get_settings_helper()->sanitize_csv_row(array(
+				\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, $this->get_settings_helper()->sanitize_csv_row(array(
 					(int) $row['activity_id'],
 					$row['ip'],
 					(int) $row['user_id'],
@@ -1568,7 +1637,7 @@ class main_module
 			// UTF-8 BOM for spreadsheet compatibility.
 			fwrite($output, "\xEF\xBB\xBF");
 
-			fputcsv($output, array(
+			\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, array(
 				'ip',
 				'hits',
 				'first_hit',
@@ -1586,7 +1655,7 @@ class main_module
 
 			while ($row = $db->sql_fetchrow($result))
 			{
-				fputcsv($output, $this->get_settings_helper()->sanitize_csv_row(array(
+				\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, $this->get_settings_helper()->sanitize_csv_row(array(
 					$row['ip'],
 					(int) $row['hits'],
 					!empty($row['first_hit']) ? $user->format_date((int) $row['first_hit']) : '',

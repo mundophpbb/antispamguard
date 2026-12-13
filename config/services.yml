@@ -100,6 +100,7 @@ services:
             - '@mundophpbb.antispamguard.ip_matcher'
             - '@mundophpbb.antispamguard.registration_audit'
             - '@mundophpbb.antispamguard.decision_engine'
+            - '@mundophpbb.antispamguard.hosting_index'
         tags:
             - { name: event.listener }
 
@@ -198,6 +199,11 @@ services:
 
     mundophpbb.antispamguard.country_index:
         class: mundophpbb\antispamguard\service\country_index
+        arguments:
+            - '%core.root_path%'
+
+    mundophpbb.antispamguard.hosting_index:
+        class: mundophpbb\antispamguard\service\hosting_index
         arguments:
             - '%core.root_path%'
 

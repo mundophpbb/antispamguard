@@ -293,10 +293,10 @@ class email_reports_controller
 			try
 			{
 				fwrite($output, "\xEF\xBB\xBF");
-				fputcsv($output, array('created_at_utc', 'channel', 'kind', 'outcome', 'diagnostic_code'), ',', '"', '\\');
+				\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, array('created_at_utc', 'channel', 'kind', 'outcome', 'diagnostic_code'));
 				foreach ($this->history->export_rows($filters, $now) as $row)
 				{
-					fputcsv($output, $row, ',', '"', '\\');
+					\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, $row);
 				}
 			}
 			finally

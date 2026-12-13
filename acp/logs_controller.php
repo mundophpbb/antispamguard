@@ -10,6 +10,7 @@ namespace mundophpbb\antispamguard\acp;
 
 use mundophpbb\antispamguard\service\activity_pdf;
 use mundophpbb\antispamguard\service\country_index;
+use mundophpbb\antispamguard\service\hosting_index;
 
 class logs_controller
 {
@@ -50,7 +51,7 @@ class logs_controller
 	protected const LOG_REASONS = array(
 		'phpbb_rejected', 'honeypot', 'timestamp', 'timestamp_too_fast', 'timestamp_expired',
 		'ip_reputation', 'content_filter', 'too_many_urls', 'ip_rate_limit', 'ip_blacklist',
-		'sfs_reputation', 'sfs_identity', 'subnet_abuse', 'random_gmail', 'possible_false_positive',
+		'sfs_reputation', 'sfs_identity', 'subnet_abuse', 'random_gmail', 'hosting_provider', 'possible_false_positive',
 		'combined_decision', 'slow_spam',
 		'simulation_honeypot', 'simulation_timestamp', 'simulation_timestamp_too_fast',
 		'simulation_timestamp_expired', 'simulation_content_filter',
@@ -72,8 +73,12 @@ class logs_controller
 
 	protected $country_index;
 
-	public function __construct($u_action, ?settings_helper $settings_helper = null, ?pagination_helper $pagination = null, ?sfs_controller $sfs_controller = null, ?country_index $country_index = null)
+	/** @var hosting_index|null */
+	protected $hosting_index;
+
+	public function __construct($u_action, ?settings_helper $settings_helper = null, ?pagination_helper $pagination = null, ?sfs_controller $sfs_controller = null, ?country_index $country_index = null, ?hosting_index $hosting_index = null)
 	{
+		$this->hosting_index = $hosting_index;
 		$this->u_action = $u_action;
 		$this->settings_helper = $settings_helper ?: new settings_helper();
 		$this->pagination = $pagination ?: new pagination_helper();
@@ -727,10 +732,23 @@ class logs_controller
 		while ($row = $db->sql_fetchrow($result))
 		{
 			$has_logs = true;
+			$action = isset($row['action']) ? (string) $row['action'] : '';
+			$observed = isset($row['observed_actions']) ? (string) $row['observed_actions'] : '';
+			$details = $this->describe_decision_details(isset($row['decision_details']) ? (string) $row['decision_details'] : '', $user);
 
 			$template->assign_block_vars('logs', array(
 				'ID'         => (int) $row['log_id'],
 				'TIME'       => $user->format_date((int) $row['log_time']),
+				'DATE'       => $user->format_date((int) $row['log_time'], 'd M Y', true),
+				'CLOCK'      => $user->format_date((int) $row['log_time'], 'H:i', true),
+				'ACTION_KEY' => in_array($action, array('blocked', 'review', 'simulation'), true) ? $action : 'other',
+				'ACTION_LABEL' => in_array($action, array('blocked', 'review', 'simulation'), true) ? $user->lang('ACP_ANTISPAMGUARD_FILTER_' . strtoupper($action)) : $action,
+				'OBSERVED_DIFFERENT' => ($observed !== '' && $observed !== $action) ? $observed : '',
+				'USER_AGENT_SHORT' => $this->summarize_user_agent(htmlspecialchars_decode((string) $row['user_agent'], ENT_QUOTES)),
+				'NETWORK'    => $details['network'],
+				'S_HOSTING'  => $details['hosting'],
+				'CONTRIBUTIONS' => $details['contributions'],
+				'ERRORS'     => $details['errors'],
 				'IP'         => $row['user_ip'],
 				'U_IP' => filter_var($row['user_ip'], FILTER_VALIDATE_IP)
 					? $this->get_logs_url(array('filter_ip' => $row['user_ip'])) : '',
@@ -758,6 +776,36 @@ class logs_controller
 			));
 		}
 
+		// Quick filter by final action, keeping every other filter.
+		$action_counts = array('blocked' => 0, 'review' => 0, 'simulation' => 0);
+		$all_actions = 0;
+		if ($valid_filters)
+		{
+			$count_where = $this->build_log_filter_where($db, $filter_form, $filter_reason, array_merge($filters, array('filter_action' => '')));
+			$sql = 'SELECT action, COUNT(log_id) AS total FROM ' . $table . $count_where . ' GROUP BY action';
+			$result = $db->sql_query($sql);
+			while ($row = $db->sql_fetchrow($result))
+			{
+				$all_actions += (int) $row['total'];
+				if (isset($action_counts[$row['action']]))
+				{
+					$action_counts[$row['action']] = (int) $row['total'];
+				}
+			}
+			$db->sql_freeresult($result);
+		}
+		$chip_filters = array_merge($url_filters, array('filter_form' => $filter_form, 'filter_reason' => $filter_reason));
+		foreach (array_merge(array('' => $all_actions), $action_counts) as $chip_action => $chip_total)
+		{
+			$template->assign_block_vars('log_actions', array(
+				'KEY' => $chip_action === '' ? 'all' : $chip_action,
+				'LABEL' => $user->lang($chip_action === '' ? 'ACP_ANTISPAMGUARD_FILTER_ALL' : 'ACP_ANTISPAMGUARD_FILTER_' . strtoupper($chip_action)),
+				'TOTAL' => $chip_total,
+				'S_ACTIVE' => $filters['filter_action'] === $chip_action,
+				'U_FILTER' => $this->get_logs_url(array_merge($chip_filters, array('filter_action' => $chip_action))) . '#asg-main-logs',
+			));
+		}
+
 		$base_url = $this->u_action . $filter_params . $sfs_params;
 		$this->sfs_controller->assign_sfs_logs($db, $request, $template, $user, $table_prefix, $base_url);
 
@@ -776,6 +824,8 @@ class logs_controller
 			'S_INVESTIGATE_IP' => $investigate_ip,
 			'S_HAS_LOGS' => $has_logs,
 			'S_FILTER_ACTIVE' => $valid_filters && $where_sql !== '',
+			'S_FILTER_PANEL_OPEN' => !$valid_filters || $filter_form !== '' || $filter_reason !== '' || $filters['filter_ip'] !== '' || $filters['filter_from'] !== '' || $filters['filter_until'] !== '' || $filters['filter_username'] !== '' || (string) $filters['filter_min_score'] !== '' || (string) $filters['filter_max_score'] !== '',
+			'U_CLEAR_FILTERS' => $this->get_logs_url(),
 			'S_FILTER_INVALID' => !$valid_filters,
 			'FILTERS' => $filters,
 			'FILTER_USERNAME' => $url_filters['filter_username'],
@@ -789,6 +839,131 @@ class logs_controller
 			'ANTISPAMGUARD_LOG_RETENTION_DAYS' => isset($config['antispamguard_log_retention_days']) ? (int) $config['antispamguard_log_retention_days'] : 30,
 		));
 	}
+	/**
+	 * Network (ASN) of an address from the local provider database, with the
+	 * administrator's hosting overrides applied.
+	 *
+	 * @param string $ip
+	 * @return array|null
+	 */
+	protected function lookup_network($ip)
+	{
+		global $config;
+
+		if ($this->hosting_index === null)
+		{
+			return null;
+		}
+
+		return $this->hosting_index->lookup(
+			(string) $ip,
+			hosting_index::parse_asn_list(isset($config['antispamguard_hosting_asn_include']) ? $config['antispamguard_hosting_asn_include'] : ''),
+			hosting_index::parse_asn_list(isset($config['antispamguard_hosting_asn_exclude']) ? $config['antispamguard_hosting_asn_exclude'] : '')
+		);
+	}
+
+	protected function format_network(array $network)
+	{
+		$name = isset($network['name']) ? trim((string) $network['name']) : '';
+
+		return 'AS' . (int) $network['asn'] . ($name !== '' ? ' ' . $name : '');
+	}
+
+	/**
+	 * Readable parts of the stored decision details (JSON) for the log table.
+	 *
+	 * @return array network (string), hosting (bool), contributions (string), errors (string)
+	 */
+	public function describe_decision_details($json, $user = null)
+	{
+		$out = array('network' => '', 'hosting' => false, 'contributions' => '', 'errors' => '');
+		$data = $json !== '' ? json_decode($json, true) : null;
+		if (!is_array($data))
+		{
+			return $out;
+		}
+
+		if (isset($data['network']['asn']) && (int) $data['network']['asn'] > 0)
+		{
+			$out['network'] = $this->format_network($data['network']);
+			$out['hosting'] = !empty($data['network']['hosting']);
+		}
+
+		if (!empty($data['contributions']) && is_array($data['contributions']))
+		{
+			$parts = array();
+			foreach ($data['contributions'] as $signal => $points)
+			{
+				if ((int) $points > 0)
+				{
+					$parts[] = $this->format_log_value((string) $signal, 'reason', $user) . ' +' . (int) $points;
+				}
+			}
+			$out['contributions'] = implode(' · ', $parts);
+		}
+
+		foreach (array('phpbb_errors', 'errors') as $errors_key)
+		{
+			if (!empty($data[$errors_key]) && is_array($data[$errors_key]))
+			{
+				$out['errors'] = implode(' · ', array_map('strval', array_slice($data[$errors_key], 0, 5)));
+				break;
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * Short label for a user agent ("Chrome 131 · Windows", "python-requests").
+	 * The full text stays available in the row details.
+	 */
+	public function summarize_user_agent($user_agent)
+	{
+		$user_agent = trim((string) $user_agent);
+		if ($user_agent === '')
+		{
+			return '';
+		}
+
+		if (preg_match('#^([A-Za-z][A-Za-z0-9 ._-]{1,30})(?:/[\w.]+)?#', $user_agent, $match) && stripos($user_agent, 'Mozilla/') !== 0 && stripos($user_agent, 'Opera/') !== 0)
+		{
+			return trim($match[1]);
+		}
+		if (preg_match('#(?:compatible;\s*)?([A-Za-z0-9 _-]*(?:bot|spider|crawler)[A-Za-z0-9_-]*)#i', $user_agent, $match))
+		{
+			return trim($match[1]);
+		}
+
+		$browser = '';
+		foreach (array('Edg' => 'Edge', 'OPR' => 'Opera', 'SamsungBrowser' => 'Samsung Internet', 'Firefox' => 'Firefox', 'FxiOS' => 'Firefox', 'CriOS' => 'Chrome', 'HeadlessChrome' => 'Headless Chrome', 'Chrome' => 'Chrome') as $token => $label)
+		{
+			if (preg_match('#(?<![A-Za-z])' . $token . '/(\d+)#', $user_agent, $match))
+			{
+				$browser = $label . ' ' . $match[1];
+				break;
+			}
+		}
+		if ($browser === '' && strpos($user_agent, 'Safari/') !== false && preg_match('#Version/(\d+)#', $user_agent, $match))
+		{
+			$browser = 'Safari ' . $match[1];
+		}
+
+		$system = '';
+		foreach (array('iPhone' => 'iPhone', 'iPad' => 'iPad', 'Android' => 'Android', 'Windows' => 'Windows', 'Macintosh' => 'macOS', 'CrOS' => 'ChromeOS', 'Linux' => 'Linux') as $token => $label)
+		{
+			if (strpos($user_agent, $token) !== false)
+			{
+				$system = $label;
+				break;
+			}
+		}
+
+		$summary = trim($browser . ($browser !== '' && $system !== '' ? ' · ' : '') . $system);
+
+		return $summary !== '' ? $summary : (function_exists('utf8_substr') ? utf8_substr($user_agent, 0, 40) : substr($user_agent, 0, 40));
+	}
+
 	protected function assign_ip_investigation($db, $template, $user, $table_prefix, $ip, $table)
 	{
 		global $phpbb_container;
@@ -801,8 +976,11 @@ class logs_controller
 		$db->sql_freeresult($result);
 
 		$country = $this->country_index !== null ? $this->country_index->country($ip) : '';
+		$network = $this->lookup_network($ip);
 		$template->assign_vars(array(
 			'IP_COUNTRY_CODE' => $country,
+			'IP_NETWORK' => $network !== null ? $this->format_network($network) : '',
+			'S_IP_NETWORK_HOSTING' => $network !== null && !empty($network['hosting']),
 			'S_IP_REPUTATION_ENABLED' => $service->is_enabled(),
 			'IP_BLOCK_HISTORY_TOTAL' => $this->count_logs($db, $table, "action = 'blocked' AND user_ip = '" . $db->sql_escape($ip) . "'"),
 		));
@@ -848,6 +1026,7 @@ class logs_controller
 				'ip_rate_limit' => 'ACP_ANTISPAMGUARD_REASON_IP_RATE_LIMIT',
 				'subnet_abuse' => 'ACP_ANTISPAMGUARD_REASON_SUBNET_ABUSE',
 				'random_gmail' => 'ACP_ANTISPAMGUARD_REASON_RANDOM_GMAIL',
+				'hosting_provider' => 'ACP_ANTISPAMGUARD_REASON_HOSTING_PROVIDER',
 				'possible_false_positive' => 'ACP_ANTISPAMGUARD_REASON_POSSIBLE_FALSE_POSITIVE',
 				'ip_blacklist' => 'ACP_ANTISPAMGUARD_REASON_IP_BLACKLIST',
 				'ip_reputation' => 'ACP_ANTISPAMGUARD_REASON_IP_REPUTATION',
@@ -948,7 +1127,10 @@ class logs_controller
 		}
 		if ($filter_reason !== '')
 		{
-			$where[] = $this->reason_condition($db, $filter_reason);
+			// Signals that only add to the score (hosting provider, random Gmail)
+			// are stored in matched_rules; the reason column holds the outcome.
+			$where[] = '(' . $this->reason_condition($db, $filter_reason) . ' OR '
+				. str_replace('reason ', 'matched_rules ', str_replace('(reason = ', '(matched_rules = ', $this->reason_condition($db, $filter_reason))) . ')';
 		}
 		if (isset($filters['filter_username']) && $filters['filter_username'] !== '')
 		{
@@ -999,7 +1181,7 @@ class logs_controller
 		{
 			$output = fopen('php://output', 'w');
 			fwrite($output, "\xEF\xBB\xBF");
-			fputcsv($output, self::LOG_EXPORT_COLUMNS);
+			\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, self::LOG_EXPORT_COLUMNS);
 
 			$sql = 'SELECT * FROM ' . $table . $where_sql . ' ORDER BY log_time DESC, log_id DESC';
 			$offset = 0;
@@ -1013,7 +1195,7 @@ class logs_controller
 					$batch_count++;
 					$first_seen = !empty($row['first_seen']) ? (int) $row['first_seen'] : (int) $row['log_time'];
 					$last_seen = !empty($row['last_seen']) ? (int) $row['last_seen'] : (int) $row['log_time'];
-					fputcsv($output, $this->settings_helper->sanitize_csv_row(array_values($this->build_log_export_row($row))));
+					\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, $this->settings_helper->sanitize_csv_row(array_values($this->build_log_export_row($row))));
 				}
 				$db->sql_freeresult($result);
 				$offset += $batch_count;
@@ -1092,7 +1274,8 @@ class logs_controller
 
 		$response = new \Symfony\Component\HttpFoundation\StreamedResponse(function () use ($table, $where_sql, $db, $flags, $exported_filters)
 		{
-			echo '{"generated_at_utc":' . json_encode(gmdate('Y-m-d\TH:i:s\Z')) . ',"filters":' . json_encode((object) $exported_filters, $flags) . ',"logs":[';
+			$output = fopen('php://output', 'wb');
+			fwrite($output, '{"generated_at_utc":' . json_encode(gmdate('Y-m-d\TH:i:s\Z')) . ',"filters":' . json_encode((object) $exported_filters, $flags) . ',"logs":[');
 
 			$sql = 'SELECT * FROM ' . $table . $where_sql . ' ORDER BY log_time DESC, log_id DESC';
 			$offset = 0;
@@ -1116,14 +1299,15 @@ class logs_controller
 					{
 						continue;
 					}
-					echo ($first ? '' : ',') . "\n" . $encoded;
+					fwrite($output, ($first ? '' : ',') . "\n" . $encoded);
 					$first = false;
 				}
 				$db->sql_freeresult($result);
 				$offset += $batch_count;
 			} while ($batch_count === $batch_size);
 
-			echo "\n]}\n";
+			fwrite($output, "\n]}\n");
+			fclose($output);
 		});
 		$response->headers->set('Content-Type', 'application/json; charset=UTF-8');
 		$response->headers->set('Content-Disposition', 'attachment; filename="' . $filename . '"');
@@ -1184,7 +1368,7 @@ class logs_controller
 		{
 			$output = fopen('php://output', 'w');
 			fwrite($output, "\xEF\xBB\xBF");
-			fputcsv($output, $header);
+			\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, $header);
 
 			$sql = 'SELECT ' . implode(', ', $columns) . ' FROM ' . $table . $where_sql . ' ORDER BY ' . $id_column . ' DESC';
 			$offset = 0;
@@ -1206,7 +1390,7 @@ class logs_controller
 						}
 						$line[] = $value;
 					}
-					fputcsv($output, $this->settings_helper->sanitize_csv_row($line));
+					\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, $this->settings_helper->sanitize_csv_row($line));
 				}
 				$db->sql_freeresult($result);
 				$offset += $batch_count;
@@ -1260,7 +1444,7 @@ class logs_controller
 			$output = fopen('php://output', 'w');
 			fwrite($output, "\xEF\xBB\xBF");
 
-			fputcsv($output, array(
+			\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, array(
 				'ip',
 				'score',
 				'hits',
@@ -1290,7 +1474,7 @@ class logs_controller
 
 			while ($row = $db->sql_fetchrow($result))
 			{
-				fputcsv($output, $this->settings_helper->sanitize_csv_row(array(
+				\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, $this->settings_helper->sanitize_csv_row(array(
 					$row['ip'],
 					(int) $row['score'],
 					(int) $row['hits'],
@@ -1396,6 +1580,10 @@ class logs_controller
 			elseif (strpos($reason, 'content_filter') !== false || strpos($reason, 'too_many_urls') !== false)
 			{
 				$class = 'asg-reason-content-filter';
+			}
+			elseif (strpos($reason, 'hosting_provider') !== false)
+			{
+				$class = 'asg-reason-hosting';
 			}
 			elseif (strpos($reason, 'simulation_') !== false)
 			{

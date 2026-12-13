@@ -465,6 +465,13 @@
 			<dl><dt><label for="antispamguard_decision_weight_timestamp_expired">{{ lang('ACP_ANTISPAMGUARD_DECISION_WEIGHT_TIMESTAMP_EXPIRED') ~ lang('COLON') }}</label></dt><dd><input type="number" id="antispamguard_decision_weight_timestamp_expired" name="antispamguard_decision_weight_timestamp_expired" value="{{ DECISION_WEIGHT_TIMESTAMP_EXPIRED }}" min="0"></dd></dl>
 			<dl><dt><label for="antispamguard_decision_weight_rate_limit">{{ lang('ACP_ANTISPAMGUARD_DECISION_WEIGHT_RATE_LIMIT') ~ lang('COLON') }}</label></dt><dd><input type="number" id="antispamguard_decision_weight_rate_limit" name="antispamguard_decision_weight_rate_limit" value="{{ DECISION_WEIGHT_RATE_LIMIT }}" min="0"></dd></dl>
 			<dl><dt><label for="antispamguard_decision_weight_ip_reputation">{{ lang('ACP_ANTISPAMGUARD_DECISION_WEIGHT_IP_REPUTATION') ~ lang('COLON') }}</label></dt><dd><input type="number" id="antispamguard_decision_weight_ip_reputation" name="antispamguard_decision_weight_ip_reputation" value="{{ DECISION_WEIGHT_IP_REPUTATION }}" min="0"></dd></dl>
+			<h3>{{ lang('ACP_ANTISPAMGUARD_HOSTING_TITLE') }}</h3>
+			<p>{{ lang('ACP_ANTISPAMGUARD_HOSTING_EXPLAIN') }}</p>
+			{% if not S_HOSTING_INDEX_READY %}<p class="asg-hosting-note">{{ lang('ACP_ANTISPAMGUARD_HOSTING_NOT_IMPORTED') }}</p>{% endif %}
+			<dl><dt><label>{{ lang('ACP_ANTISPAMGUARD_HOSTING_ENABLE') ~ lang('COLON') }}</label></dt><dd><label><input type="radio" class="radio" name="antispamguard_hosting_enabled" value="1"{% if HOSTING_ENABLED %} checked="checked"{% endif %}> {{ lang('YES') }}</label> <label><input type="radio" class="radio" name="antispamguard_hosting_enabled" value="0"{% if not HOSTING_ENABLED %} checked="checked"{% endif %}> {{ lang('NO') }}</label></dd></dl>
+			<dl><dt><label for="antispamguard_decision_weight_hosting">{{ lang('ACP_ANTISPAMGUARD_DECISION_WEIGHT_HOSTING') ~ lang('COLON') }}</label><span>{{ lang('ACP_ANTISPAMGUARD_DECISION_WEIGHT_HOSTING_EXPLAIN') }}</span></dt><dd><input type="number" id="antispamguard_decision_weight_hosting" name="antispamguard_decision_weight_hosting" value="{{ DECISION_WEIGHT_HOSTING }}" min="0" max="255"></dd></dl>
+			<dl><dt><label for="antispamguard_hosting_asn_include">{{ lang('ACP_ANTISPAMGUARD_HOSTING_ASN_INCLUDE') ~ lang('COLON') }}</label><span>{{ lang('ACP_ANTISPAMGUARD_HOSTING_ASN_INCLUDE_EXPLAIN') }}</span></dt><dd><input type="text" id="antispamguard_hosting_asn_include" name="antispamguard_hosting_asn_include" value="{{ HOSTING_ASN_INCLUDE|e }}" maxlength="400" size="40" placeholder="AS64496, AS64497" dir="ltr"></dd></dl>
+			<dl><dt><label for="antispamguard_hosting_asn_exclude">{{ lang('ACP_ANTISPAMGUARD_HOSTING_ASN_EXCLUDE') ~ lang('COLON') }}</label><span>{{ lang('ACP_ANTISPAMGUARD_HOSTING_ASN_EXCLUDE_EXPLAIN') }}</span></dt><dd><input type="text" id="antispamguard_hosting_asn_exclude" name="antispamguard_hosting_asn_exclude" value="{{ HOSTING_ASN_EXCLUDE|e }}" maxlength="400" size="40" placeholder="AS64498" dir="ltr"></dd></dl>
 		</div>
 <div class="asg-panel"><h2><i class="fa fa-line-chart" aria-hidden="true"></i> {{ lang('ACP_ANTISPAMGUARD_PANEL_IP_REPUTATION') }}</h2>
             <p>{{ lang('ACP_ANTISPAMGUARD_PANEL_IP_REPUTATION_EXPLAIN') }}</p>
@@ -752,6 +759,26 @@
             </form>
         </details>
         {% endif %}
+    </div>
+    {% endif %}
+
+    {% if S_CAN_IMPORT_COUNTRY %}
+    <div class="asg-panel asg-country-panel">
+        <h2>{{ lang('ACP_ANTISPAMGUARD_HOSTING_DB_TITLE') }}</h2>
+        {% if S_HOSTING_INDEX %}
+        <p>{{ lang('ACP_ANTISPAMGUARD_HOSTING_DB_READY', HOSTING_RANGES) }} · {{ lang('ACP_ANTISPAMGUARD_COUNTRY_UPDATED', HOSTING_UPDATED) }} · <a href="https://db-ip.com">{{ lang('ACP_ANTISPAMGUARD_HOSTING_ATTRIBUTION') }}</a></p>
+        {% else %}
+        <p>{{ lang('ACP_ANTISPAMGUARD_HOSTING_NOT_IMPORTED') }}</p>
+        {% endif %}
+        <details{% if not S_HOSTING_INDEX %} open{% endif %}>
+            <summary>{{ lang('ACP_ANTISPAMGUARD_HOSTING_IMPORT_TITLE') }}</summary>
+            <form method="post" action="{{ U_ACTION }}" enctype="multipart/form-data">
+                <p>{{ lang('ACP_ANTISPAMGUARD_HOSTING_IMPORT_EXPLAIN') }} <a href="https://db-ip.com/db/download/ip-to-asn-lite">DB-IP ASN Lite</a></p>
+                <label>{{ lang('ACP_ANTISPAMGUARD_COUNTRY_FILE') }} <input type="file" name="hosting_csv" accept=".csv,.gz" required></label>
+                <input class="button2" type="submit" name="import_hosting" value="{{ lang('ACP_ANTISPAMGUARD_COUNTRY_IMPORT') }}">
+                {{ S_FORM_TOKEN }}
+            </form>
+        </details>
     </div>
     {% endif %}
 
@@ -1144,6 +1171,7 @@
         <br><small>{{ lang('ACP_ANTISPAMGUARD_SFS_BULK_ACTIONS_EXPLAIN') }}</small>
     </div>
 
+<div class="asg-table-scroll">
     <table class="table1 zebra-table asg-sfs-table">
         <thead>
             <tr>
@@ -1198,6 +1226,7 @@
             {% endfor %}
         </tbody>
     </table>
+</div>
 
     <div class="asg-pagination">
         <span class="asg-pagination-summary">
@@ -1246,6 +1275,9 @@
         {% if IP_COUNTRY_CODE %}
         <p>{{ lang('ACP_ANTISPAMGUARD_COUNTRY_IP', IP_COUNTRY_CODE)|e }} · <a href="https://db-ip.com">{{ lang('ACP_ANTISPAMGUARD_COUNTRY_ATTRIBUTION') }}</a></p>
         {% endif %}
+        {% if IP_NETWORK %}
+        <p>{{ lang('ACP_ANTISPAMGUARD_LOG_NETWORK') }}{{ lang('COLON') }} <strong>{{ IP_NETWORK|e }}</strong>{% if S_IP_NETWORK_HOSTING %} <span class="asg-reason-badge asg-reason-hosting">{{ lang('ACP_ANTISPAMGUARD_REASON_HOSTING_PROVIDER') }}</span>{% endif %}</p>
+        {% endif %}
         <p><a href="{{ U_BLOCK_HISTORY }}">{{ lang('ACP_ANTISPAMGUARD_IP_BLOCK_HISTORY', IP_BLOCK_HISTORY_TOTAL) }}</a></p>
     </div>
     {% endif %}
@@ -1253,8 +1285,14 @@
     <p class="error" role="alert">{{ lang('ACP_ANTISPAMGUARD_FILTER_INVALID') }}</p>
     {% endif %}
 
-    <fieldset class="asg-log-filters" id="asg-main-logs">
-        <legend>{{ lang('ACP_ANTISPAMGUARD_ACTIVITY_FILTERS') }}</legend>
+    <nav class="asg-log-jump" aria-label="{{ lang('ACP_ANTISPAMGUARD_LOGS') }}">
+        <a href="#asg-main-logs">{{ lang('ACP_ANTISPAMGUARD_LOGS') }} <span>{{ TOTAL_LOGS }}</span></a>
+        <a href="#asg-sfs-logs">{{ lang('ACP_ANTISPAMGUARD_SFS_LOGS') }}</a>
+        <a href="#asg-extra-exports">{{ lang('ACP_ANTISPAMGUARD_EXTRA_EXPORTS') }}</a>
+    </nav>
+
+    <details class="asg-log-filters asg-log-fold" id="asg-log-filters"{% if S_FILTER_PANEL_OPEN %} open{% endif %}>
+        <summary>{{ lang('ACP_ANTISPAMGUARD_ACTIVITY_FILTERS') }}{% if S_FILTER_PANEL_OPEN %} <span class="asg-fold-flag">{{ lang('ACP_ANTISPAMGUARD_FILTERS_ACTIVE') }}</span>{% endif %}</summary>
         <p>{{ lang('ACP_ANTISPAMGUARD_FILTER_SCOPE_EXPLAIN') }}</p>
         <div class="asg-filter-grid">
             <label>{{ lang('ACP_ANTISPAMGUARD_LOG_IP') }}
@@ -1303,21 +1341,21 @@
         </div>
         <div class="asg-actions">
             <input class="button1" type="submit" name="apply_filters" value="{{ lang('ACP_ANTISPAMGUARD_APPLY_FILTERS') }}">
+            <a href="{{ U_CLEAR_FILTERS }}">{{ lang('ACP_ANTISPAMGUARD_FILTER_CLEAR') }}</a>
+        </div>
+    </details>
+
+    <div class="asg-log-toolbar" id="asg-main-logs">
+        <div class="asg-log-chips" role="group" aria-label="{{ lang('ACP_ANTISPAMGUARD_LOG_FINAL_ACTION') }}">
+            {% for chip in log_actions %}
+            <a class="asg-log-chip asg-log-chip-{{ chip.KEY }}{% if chip.S_ACTIVE %} is-active{% endif %}" href="{{ chip.U_FILTER }}"{% if chip.S_ACTIVE %} aria-current="true"{% endif %}>{{ chip.LABEL }} <span>{{ chip.TOTAL }}</span></a>
+            {% endfor %}
+        </div>
+        <div class="asg-actions">
             <input class="button2" type="submit" name="export_csv" value="{{ lang('ACP_ANTISPAMGUARD_EXPORT_CSV') }}" data-ajax="false">
             <input class="button2" type="submit" name="export_json" value="{{ lang('ACP_ANTISPAMGUARD_EXPORT_JSON') }}" data-ajax="false">
-            <a href="{{ U_ACTION }}">{{ lang('ACP_ANTISPAMGUARD_FILTER_CLEAR') }}</a>
         </div>
-    </fieldset>
-
-    <fieldset class="asg-log-filters" id="asg-extra-exports">
-        <legend>{{ lang('ACP_ANTISPAMGUARD_EXTRA_EXPORTS') }}</legend>
-        <p>{{ lang('ACP_ANTISPAMGUARD_EXTRA_EXPORTS_EXPLAIN') }}</p>
-        <div class="asg-actions">
-            <input class="button2" type="submit" name="export_extra_registration_audit" value="{{ lang('ACP_ANTISPAMGUARD_EXPORT_REGISTRATION_AUDIT') }}" data-ajax="false">
-            <input class="button2" type="submit" name="export_extra_sfs_submissions" value="{{ lang('ACP_ANTISPAMGUARD_EXPORT_SFS_SUBMISSIONS') }}" data-ajax="false">
-            <input class="button2" type="submit" name="export_extra_sfs_reviews" value="{{ lang('ACP_ANTISPAMGUARD_EXPORT_SFS_REVIEWS') }}" data-ajax="false">
-        </div>
-    </fieldset>
+    </div>
 
     {% if S_HAS_LOGS %}
     <div class="asg-pagination">
@@ -1330,47 +1368,56 @@
         {% endif %}
     </div>
 
-    <table class="table1 zebra-table">
+    <div class="asg-table-scroll">
+    <table class="table1 zebra-table asg-log-table">
         <thead>
             <tr>
-                <th class="asg-mark-col">{{ lang('MARK') }}</th>
-                <th>{{ lang('ACP_ANTISPAMGUARD_LOG_TIME') }}</th>
-                <th>{{ lang('ACP_ANTISPAMGUARD_LOG_IP') }}</th>
-                <th>{{ lang('ACP_ANTISPAMGUARD_LOG_USERNAME') }}</th>
-                <th>{{ lang('ACP_ANTISPAMGUARD_LOG_EMAIL') }}</th>
-                <th>{{ lang('ACP_ANTISPAMGUARD_LOG_FORM') }}</th>
+                <th class="asg-mark-col"><input type="checkbox" class="radio" aria-label="{{ lang('MARK_ALL') }}" onclick="marklist('acp_antispamguard_logs', 'mark', this.checked);"></th>
+                <th class="asg-col-time">{{ lang('ACP_ANTISPAMGUARD_LOG_TIME') }}</th>
+                <th class="asg-col-who">{{ lang('ACP_ANTISPAMGUARD_LOG_WHO') }}</th>
+                <th class="asg-col-form">{{ lang('ACP_ANTISPAMGUARD_LOG_FORM') }}</th>
                 <th>{{ lang('ACP_ANTISPAMGUARD_LOG_REASON') }}</th>
-				<th>{{ lang('ACP_ANTISPAMGUARD_LOG_DECISION') }}</th>
-                <th>{{ lang('ACP_ANTISPAMGUARD_LOG_USER_AGENT') }}</th>
+                <th class="asg-col-decision">{{ lang('ACP_ANTISPAMGUARD_LOG_DECISION') }}</th>
             </tr>
         </thead>
         <tbody>
             {% for log in logs %}
             <tr>
-                <td class="asg-center"><input type="checkbox" class="radio" name="mark[]" value="{{ log.ID }}"></td>
-                <td>{{ log.TIME }}</td>
-                <td>{% if log.U_IP %}<a href="{{ log.U_IP }}">{{ log.IP|e }}</a>{% else %}{{ log.IP|e }}{% endif %}</td>
-                <td>{{ log.USERNAME }}</td>
-                <td>{{ log.EMAIL }}</td>
-                <td>{{ log.FORM_TYPE }}</td>
+                <td class="asg-center"><input type="checkbox" class="radio" name="mark[]" value="{{ log.ID }}" aria-label="{{ lang('MARK') }} #{{ log.ID }}"></td>
+                <td class="asg-col-time" title="{{ log.TIME }}"><strong>{{ log.CLOCK }}</strong><br><span class="asg-muted">{{ log.DATE }}</span></td>
+                <td class="asg-col-who">
+                    {% if log.USERNAME %}<strong>{{ log.USERNAME }}</strong>{% else %}<span class="asg-muted">{{ lang('ACP_ANTISPAMGUARD_LOG_NO_USERNAME') }}</span>{% endif %}
+                    {% if log.EMAIL %}<br><span class="asg-log-email">{{ log.EMAIL }}</span>{% endif %}
+                    <br>{% if log.U_IP %}<a class="asg-log-ip" href="{{ log.U_IP }}" title="{{ lang('ACP_ANTISPAMGUARD_LOG_IP_INVESTIGATE') }}">{{ log.IP|e }}</a>{% else %}<span class="asg-log-ip">{{ log.IP|e }}</span>{% endif %}
+                </td>
+                <td class="asg-col-form">{{ log.FORM_TYPE }}</td>
                 <td>
                     {% if log.REASON_BADGES %}
                         {{ log.REASON_BADGES }}
                     {% else %}
                         {{ log.REASON }}
                     {% endif %}
+                    <details class="asg-log-details">
+                        <summary>{{ lang('ACP_ANTISPAMGUARD_LOG_DETAILS') }}{% if log.USER_AGENT_SHORT %} · {{ log.USER_AGENT_SHORT|e }}{% endif %}</summary>
+                        <dl>
+                            <dt>{{ lang('ACP_ANTISPAMGUARD_LOG_USER_AGENT') }}</dt><dd>{% if log.USER_AGENT %}{{ log.USER_AGENT }}{% else %}–{% endif %}</dd>
+                            {% if log.NETWORK %}<dt>{{ lang('ACP_ANTISPAMGUARD_LOG_NETWORK') }}</dt><dd>{{ log.NETWORK|e }}{% if log.S_HOSTING %} <span class="asg-reason-badge asg-reason-hosting">{{ lang('ACP_ANTISPAMGUARD_REASON_HOSTING_PROVIDER') }}</span>{% endif %}</dd>{% endif %}
+                            {% if log.CONTRIBUTIONS %}<dt>{{ lang('ACP_ANTISPAMGUARD_LOG_CONTRIBUTIONS') }}</dt><dd>{{ log.CONTRIBUTIONS|e }}</dd>{% endif %}
+                            {% if log.ERRORS %}<dt>{{ lang('ACP_ANTISPAMGUARD_LOG_PHPBB_ERRORS') }}</dt><dd>{{ log.ERRORS|e }}</dd>{% endif %}
+                            {% if log.OBSERVED_DIFFERENT %}<dt>{{ lang('ACP_ANTISPAMGUARD_LOG_OBSERVED_ACTIONS') }}</dt><dd>{{ log.OBSERVED_DIFFERENT|e }}</dd>{% endif %}
+                        </dl>
+                    </details>
                 </td>
-				<td>
-					<strong>{{ lang('ACP_ANTISPAMGUARD_LOG_SCORE') }}:</strong> {{ log.RISK_SCORE }} ({{ log.RISK_LEVEL }})<br>
-					<strong>{{ lang('ACP_ANTISPAMGUARD_LOG_FINAL_ACTION') }}:</strong> {{ log.ACTION }}
-					{% if log.OBSERVED_ACTIONS %}<br><small>{{ lang('ACP_ANTISPAMGUARD_LOG_OBSERVED_ACTIONS') }}: {{ log.OBSERVED_ACTIONS }}</small>{% endif %}
-					{% if log.OCCURRENCE_COUNT > 1 %}<br><small>{{ lang('ACP_ANTISPAMGUARD_LOG_OCCURRENCES') }}: {{ log.OCCURRENCE_COUNT }}</small>{% endif %}
-				</td>
-                <td>{{ log.USER_AGENT }}</td>
+                <td class="asg-col-decision">
+                    <span class="asg-action-badge asg-action-{{ log.ACTION_KEY }}">{{ log.ACTION_LABEL|e }}</span>
+                    <br><span class="asg-log-score">{{ lang('ACP_ANTISPAMGUARD_LOG_SCORE') }} <strong>{{ log.RISK_SCORE }}</strong>{% if log.RISK_LEVEL %} · {{ log.RISK_LEVEL|e }}{% endif %}</span>
+                    {% if log.OCCURRENCE_COUNT > 1 %}<br><span class="asg-muted" title="{{ lang('ACP_ANTISPAMGUARD_LOG_OCCURRENCES') }}">&times;{{ log.OCCURRENCE_COUNT }} {{ lang('ACP_ANTISPAMGUARD_LOG_OCCURRENCES')|lower }}</span>{% endif %}
+                </td>
             </tr>
             {% endfor %}
         </tbody>
     </table>
+    </div>
 
     <div class="asg-pagination">
         <span class="asg-pagination-summary">{{ lang('ACP_ANTISPAMGUARD_TOTAL_LOGS', TOTAL_LOGS) }}</span>
@@ -1382,16 +1429,32 @@
         {% endif %}
     </div>
 
-    <fieldset class="display-actions">
-        <input class="button2" type="submit" name="delete_marked" value="{{ lang('ACP_ANTISPAMGUARD_DELETE_MARKED') }}">
-        {% if S_FILTER_ACTIVE %}<input class="button2" type="submit" name="delete_filtered" value="{{ lang('ACP_ANTISPAMGUARD_DELETE_FILTERED') }}" onclick="return confirm('{{ lang('ACP_ANTISPAMGUARD_DELETE_FILTERED_CONFIRM')|e('js') }}');">{% endif %}
-        <input class="button2" type="submit" name="clear_logs" value="{{ lang('ACP_ANTISPAMGUARD_CLEAR_LOGS') }}" onclick="return confirm('{{ lang('ACP_ANTISPAMGUARD_CLEAR_LOGS_CONFIRM')|e('js') }}');">
-        <input class="button2" type="submit" name="prune_old_logs" value="{{ lang('ACP_ANTISPAMGUARD_PRUNE_OLD_LOGS') }}" onclick="return confirm('{{ lang('ACP_ANTISPAMGUARD_PRUNE_OLD_LOGS_CONFIRM', ANTISPAMGUARD_LOG_RETENTION_DAYS)|e('js') }}');">
-        <div><a href="#" onclick="marklist('acp_antispamguard_logs', 'mark', true); return false;">{{ lang('MARK_ALL') }}</a> &bull; <a href="#" onclick="marklist('acp_antispamguard_logs', 'mark', false); return false;">{{ lang('UNMARK_ALL') }}</a></div>
-    </fieldset>
+    <div class="asg-log-bulk">
+        <div class="asg-actions">
+            <strong>{{ lang('ACP_ANTISPAMGUARD_LOG_BULK_MARKED') }}</strong>
+            <input class="button2" type="submit" name="delete_marked" value="{{ lang('ACP_ANTISPAMGUARD_DELETE_MARKED') }}">
+            <a href="#" onclick="marklist('acp_antispamguard_logs', 'mark', true); return false;">{{ lang('MARK_ALL') }}</a> &bull; <a href="#" onclick="marklist('acp_antispamguard_logs', 'mark', false); return false;">{{ lang('UNMARK_ALL') }}</a>
+        </div>
+        <div class="asg-actions">
+            <strong>{{ lang('ACP_ANTISPAMGUARD_LOG_BULK_CLEANUP') }}</strong>
+            {% if S_FILTER_ACTIVE %}<input class="button2" type="submit" name="delete_filtered" value="{{ lang('ACP_ANTISPAMGUARD_DELETE_FILTERED') }}" onclick="return confirm('{{ lang('ACP_ANTISPAMGUARD_DELETE_FILTERED_CONFIRM')|e('js') }}');">{% endif %}
+            <input class="button2" type="submit" name="prune_old_logs" value="{{ lang('ACP_ANTISPAMGUARD_PRUNE_OLD_LOGS') }}" onclick="return confirm('{{ lang('ACP_ANTISPAMGUARD_PRUNE_OLD_LOGS_CONFIRM', ANTISPAMGUARD_LOG_RETENTION_DAYS)|e('js') }}');">
+            <input class="button2" type="submit" name="clear_logs" value="{{ lang('ACP_ANTISPAMGUARD_CLEAR_LOGS') }}" onclick="return confirm('{{ lang('ACP_ANTISPAMGUARD_CLEAR_LOGS_CONFIRM')|e('js') }}');">
+        </div>
+    </div>
     {% else %}
-    <p><strong>{{ lang('ACP_ANTISPAMGUARD_NO_LOGS') }}</strong></p>
+    <p class="asg-log-empty"><strong>{{ lang('ACP_ANTISPAMGUARD_NO_LOGS') }}</strong></p>
     {% endif %}
+
+    <details class="asg-log-filters asg-log-fold" id="asg-extra-exports">
+        <summary>{{ lang('ACP_ANTISPAMGUARD_EXTRA_EXPORTS') }}</summary>
+        <p>{{ lang('ACP_ANTISPAMGUARD_EXTRA_EXPORTS_EXPLAIN') }}</p>
+        <div class="asg-actions">
+            <input class="button2" type="submit" name="export_extra_registration_audit" value="{{ lang('ACP_ANTISPAMGUARD_EXPORT_REGISTRATION_AUDIT') }}" data-ajax="false">
+            <input class="button2" type="submit" name="export_extra_sfs_submissions" value="{{ lang('ACP_ANTISPAMGUARD_EXPORT_SFS_SUBMISSIONS') }}" data-ajax="false">
+            <input class="button2" type="submit" name="export_extra_sfs_reviews" value="{{ lang('ACP_ANTISPAMGUARD_EXPORT_SFS_REVIEWS') }}" data-ajax="false">
+        </div>
+    </details>
 
     <hr>
 
@@ -1462,6 +1525,7 @@
             <br><small>{{ lang('ACP_ANTISPAMGUARD_SFS_BULK_ACTIONS_EXPLAIN') }}</small>
         </div>
 
+<div class="asg-table-scroll">
         <table class="table1 zebra-table asg-sfs-table">
             <thead>
                 <tr>
@@ -1516,6 +1580,7 @@
                 {% endfor %}
             </tbody>
         </table>
+</div>
 
         <div class="asg-pagination">
             <span class="asg-pagination-summary">
@@ -1545,6 +1610,15 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    function openFold() {
+        var target = window.location.hash ? document.getElementById(window.location.hash.slice(1)) : null;
+        if (target && target.tagName === 'DETAILS') {
+            target.open = true;
+        }
+    }
+    openFold();
+    window.addEventListener('hashchange', openFold);
+
     function getSelectedCount(container) {
         return container.querySelectorAll('.asg-sfs-select:checked').length;
     }

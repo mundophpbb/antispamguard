@@ -21,6 +21,7 @@ use mundophpbb\antispamguard\service\ip_matcher;
 use mundophpbb\antispamguard\service\registration_policy;
 use mundophpbb\antispamguard\service\registration_audit;
 use mundophpbb\antispamguard\service\decision_engine;
+use mundophpbb\antispamguard\service\hosting_index;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 
@@ -45,9 +46,11 @@ class listener implements EventSubscriberInterface
 	protected $registration_audit_bucket_key = '';
 	protected $submission_keys = array();
 	protected $last_decision_context = array();
+	protected $hosting_index;
 
-	public function __construct(config $config, request_interface $request, template $template, user $user, driver_interface $db, $table_prefix, sfs_decision $sfs_decision, ip_reputation $ip_reputation, ip_rate_limit $ip_rate_limit, form_guard $form_guard, ip_matcher $ip_matcher, registration_audit $registration_audit, decision_engine $decision_engine)
+	public function __construct(config $config, request_interface $request, template $template, user $user, driver_interface $db, $table_prefix, sfs_decision $sfs_decision, ip_reputation $ip_reputation, ip_rate_limit $ip_rate_limit, form_guard $form_guard, ip_matcher $ip_matcher, registration_audit $registration_audit, decision_engine $decision_engine, ?hosting_index $hosting_index = null)
 	{
+		$this->hosting_index = $hosting_index;
 		$this->config = $config;
 		$this->request = $request;
 		$this->template = $template;
@@ -518,6 +521,15 @@ class listener implements EventSubscriberInterface
 			$score_signals[] = 'random_gmail';
 		}
 
+		// A registration or message sent from a hosting provider or data centre
+		// is a weak signal as well: people browse from home and mobile networks,
+		// rented servers run bots, VPNs and proxies. It only adds to the score.
+		$network = $ip_whitelisted ? null : $this->hosting_network($ip);
+		if ($network !== null && !empty($network['hosting']))
+		{
+			$score_signals[] = 'hosting_provider';
+		}
+
 		// Remote reputation is a last-mile signal.  Do not let a bot that has
 		// already failed a decisive local check amplify outbound SFS traffic.
 		if (!$ip_whitelisted && !$this->has_definitive_local_block($reasons, $form_type))
@@ -607,6 +619,14 @@ class listener implements EventSubscriberInterface
 			'engine_version' => isset($combined_decision['engine_version']) ? (int) $combined_decision['engine_version'] : 1,
 			'contributions' => isset($combined_decision['contributions']) && is_array($combined_decision['contributions']) ? $combined_decision['contributions'] : array(),
 		);
+		if ($network !== null)
+		{
+			$this->last_decision_context['network'] = array(
+				'asn' => (int) $network['asn'],
+				'name' => (string) $network['name'],
+				'hosting' => !empty($network['hosting']),
+			);
+		}
 
 		// Auto-ban is an enforcement consequence, never an observation. It may
 		// run only after the final policy has confirmed a real block.
@@ -1118,6 +1138,28 @@ class listener implements EventSubscriberInterface
 		return $tracker->is_slow_spam($ip, $action_type) ? 'slow_spam' : '';
 	}
 
+	/**
+	 * Network (ASN) of an address, when the local provider database is imported
+	 * and the hosting signal is enabled.
+	 *
+	 * @param string $ip
+	 * @return array|null
+	 */
+	protected function hosting_network($ip)
+	{
+		if ($this->hosting_index === null
+			|| (isset($this->config['antispamguard_hosting_enabled']) && empty($this->config['antispamguard_hosting_enabled'])))
+		{
+			return null;
+		}
+
+		return $this->hosting_index->lookup(
+			(string) $ip,
+			hosting_index::parse_asn_list(isset($this->config['antispamguard_hosting_asn_include']) ? $this->config['antispamguard_hosting_asn_include'] : ''),
+			hosting_index::parse_asn_list(isset($this->config['antispamguard_hosting_asn_exclude']) ? $this->config['antispamguard_hosting_asn_exclude'] : '')
+		);
+	}
+
 	protected function apply_combined_decision_engine(array $reasons)
 	{
 		if (!$this->decision_engine->is_enabled())
@@ -1132,6 +1174,7 @@ class listener implements EventSubscriberInterface
 			'rate_limit' => in_array('ip_rate_limit', $reasons, true),
 			'subnet_abuse' => in_array('subnet_abuse', $reasons, true),
 			'random_gmail' => in_array('random_gmail', $reasons, true),
+			'hosting_provider' => in_array('hosting_provider', $reasons, true),
 			'slow_spam' => in_array('slow_spam', $reasons, true),
 			'sfs' => in_array('sfs_reputation', $reasons, true) || in_array('sfs_identity', $reasons, true),
 			'ip_reputation_score' => 0,
@@ -1629,6 +1672,7 @@ class listener implements EventSubscriberInterface
 			'ip_rate_limit' => 40,
 			'subnet_abuse' => 45,
 			'random_gmail' => 20,
+			'hosting_provider' => 20,
 			'sfs_reputation' => 50,
 			'sfs_identity' => 80,
 			'ip_reputation' => 40,
@@ -1740,6 +1784,7 @@ class listener implements EventSubscriberInterface
 			'rate_limit' => in_array('ip_rate_limit', $reasons, true),
 			'subnet_abuse' => in_array('subnet_abuse', $reasons, true),
 			'random_gmail' => in_array('random_gmail', $reasons, true),
+			'hosting_provider' => in_array('hosting_provider', $reasons, true),
 			'slow_spam' => in_array('slow_spam', $reasons, true),
 			'sfs' => in_array('sfs_reputation', $reasons, true) || in_array('sfs_identity', $reasons, true),
 			'ip_reputation_score' => 0,

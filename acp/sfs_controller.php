@@ -1343,7 +1343,7 @@ class sfs_controller
 			// UTF-8 BOM for better spreadsheet compatibility.
 			fwrite($output, "\xEF\xBB\xBF");
 
-			fputcsv($output, array(
+			\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, array(
 				'log_id',
 				'created_at_utc',
 				'first_seen_utc',
@@ -1385,7 +1385,7 @@ class sfs_controller
 					$first_seen = !empty($row['first_seen']) ? (int) $row['first_seen'] : (int) $row['created_at'];
 					$last_seen = !empty($row['last_seen']) ? (int) $row['last_seen'] : (int) $row['created_at'];
 
-					fputcsv($output, $this->settings_helper->sanitize_csv_row(array(
+					\mundophpbb\antispamguard\acp\settings_helper::write_csv_row($output, $this->settings_helper->sanitize_csv_row(array(
 						(int) $row['log_id'],
 						gmdate('Y-m-d\TH:i:s\Z', (int) $row['created_at']),
 						gmdate('Y-m-d\TH:i:s\Z', $first_seen),

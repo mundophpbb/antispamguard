@@ -661,6 +661,71 @@
 .mphpbb-asg-admin .asg-delivery-summary td { text-align: end; font-variant-numeric: tabular-nums; }
 .mphpbb-asg-admin .asg-delivery-daily { margin: 1em 0; }
 
+/* ---------------------------------------------------------------- block logs page */
+.mphpbb-asg-admin .asg-log-jump { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 12px; font-weight: 700; }
+.mphpbb-asg-admin .asg-log-jump span { color: var(--asg-muted); font-weight: 400; }
+
+.mphpbb-asg-admin details.asg-log-fold {
+	margin: 0 0 12px;
+	padding: 0 14px;
+	border: 1px solid var(--asg-line-soft);
+	border-radius: var(--asg-radius);
+	background: var(--asg-surface);
+}
+.mphpbb-asg-admin details.asg-log-fold > summary { margin: 0 -14px; padding: 10px 14px; color: var(--asg-heading); font-weight: 700; cursor: pointer; }
+.mphpbb-asg-admin details.asg-log-fold[open] > summary { margin-bottom: 10px; border-bottom: 1px solid var(--asg-line-soft); background: var(--asg-panel); }
+.mphpbb-asg-admin details.asg-log-fold[open] { padding-bottom: 14px; }
+.mphpbb-asg-admin .asg-fold-flag { margin-inline-start: 6px; padding: 1px 8px; border-radius: 999px; background: var(--asg-warning-bg); color: var(--asg-warning); font-size: 0.9em; }
+
+.mphpbb-asg-admin .asg-log-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 10px; scroll-margin-top: 12px; }
+.mphpbb-asg-admin .asg-log-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mphpbb-asg-admin .asg-log-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 12px;
+	border: 1px solid var(--asg-control-line);
+	border-radius: 999px;
+	background: var(--asg-surface);
+	color: var(--asg-link);
+	font-weight: 700;
+	text-decoration: none;
+}
+.mphpbb-asg-admin .asg-log-chip span { color: var(--asg-muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.mphpbb-asg-admin .asg-log-chip:hover { background: var(--asg-tint); text-decoration: none; }
+.mphpbb-asg-admin .asg-log-chip.is-active { border-color: var(--asg-accent); background: var(--asg-accent); color: #FFFFFF; }
+.mphpbb-asg-admin .asg-log-chip.is-active span { color: #FFFFFF; }
+
+.mphpbb-asg-admin .asg-table-scroll { max-width: 100%; margin: 0 0 12px; overflow-x: auto; }
+#content .mphpbb-asg-admin .asg-table-scroll > table.table1 { margin: 0; }
+#content .mphpbb-asg-admin table.asg-log-table :is(th, td) { vertical-align: top; }
+.mphpbb-asg-admin .asg-log-table .asg-col-time { width: 92px; white-space: nowrap; }
+.mphpbb-asg-admin .asg-log-table .asg-col-who { width: 26%; min-width: 180px; overflow-wrap: anywhere; }
+.mphpbb-asg-admin .asg-log-table .asg-col-form { width: 110px; }
+.mphpbb-asg-admin .asg-log-table .asg-col-decision { width: 150px; }
+.mphpbb-asg-admin .asg-muted { color: var(--asg-muted); }
+.mphpbb-asg-admin .asg-log-email { color: var(--asg-ink); }
+.mphpbb-asg-admin .asg-log-ip { font-family: Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.95em; }
+.mphpbb-asg-admin .asg-log-score { color: var(--asg-muted); white-space: nowrap; }
+
+.mphpbb-asg-admin .asg-action-badge { display: inline-block; margin-bottom: 3px; padding: 2px 10px; border: 1px solid; border-radius: 4px; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.mphpbb-asg-admin .asg-action-blocked    { background: var(--asg-error-bg); color: var(--asg-error); border-color: var(--asg-error-line); }
+.mphpbb-asg-admin .asg-action-review     { background: var(--asg-warning-bg); color: var(--asg-warning); border-color: var(--asg-warning-line); }
+.mphpbb-asg-admin .asg-action-simulation { background: var(--asg-panel); color: var(--asg-muted); border-color: var(--asg-line); }
+.mphpbb-asg-admin .asg-action-other      { background: var(--asg-surface); color: var(--asg-ink); border-color: var(--asg-line); }
+.mphpbb-asg-admin .asg-reason-hosting    { background: #E0F2FE; color: #075985; border-color: #BAE6FD; }
+
+.mphpbb-asg-admin .asg-log-details { margin-top: 6px; }
+.mphpbb-asg-admin .asg-log-details > summary { color: var(--asg-muted); cursor: pointer; }
+.mphpbb-asg-admin .asg-log-details[open] > summary { color: var(--asg-heading); }
+#content .mphpbb-asg-admin .asg-log-details dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--asg-line-soft); border-radius: var(--asg-radius); background: var(--asg-surface); }
+#content .mphpbb-asg-admin .asg-log-details :is(dt, dd) { float: none; width: auto; margin: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+#content .mphpbb-asg-admin .asg-log-details dt { color: var(--asg-muted); font-weight: 700; }
+
+.mphpbb-asg-admin .asg-log-bulk { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 24px; margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--asg-line-soft); border-radius: var(--asg-radius); background: var(--asg-panel); }
+.mphpbb-asg-admin .asg-log-empty { padding: 18px 12px; border: 1px dashed var(--asg-line); border-radius: var(--asg-radius); text-align: center; }
+.mphpbb-asg-admin .asg-hosting-note { padding: 8px 10px; border: 1px solid var(--asg-warning-line); border-radius: var(--asg-radius); background: var(--asg-warning-bg); color: var(--asg-warning); }
+
 /* ---------------------------------------------------------------- small screens */
 @media (max-width: 900px) {
 	.mphpbb-asg-admin :is(.asg-modern-grid, .asg-sfs-layout, .asg-diagnostic-grid, .asg-grid-2) { grid-template-columns: minmax(0, 1fr); }

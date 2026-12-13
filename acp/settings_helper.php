@@ -171,7 +171,8 @@ class settings_helper
 			'antispamguard_alerts_enabled',
 			'antispamguard_subnet_rate_limit_enabled',
 			'antispamguard_random_gmail_enabled',
-			'antispamguard_random_gmail_register_enabled'
+			'antispamguard_random_gmail_register_enabled',
+			'antispamguard_hosting_enabled'
 		) as $key)
 		{
 			$schema[$key] = array('type' => 'bool');
@@ -248,7 +249,8 @@ class settings_helper
 			'antispamguard_decision_weight_timestamp_fast', 'antispamguard_decision_weight_timestamp_expired',
 			'antispamguard_decision_weight_rate_limit', 'antispamguard_decision_weight_sfs',
 			'antispamguard_decision_weight_ip_reputation', 'antispamguard_decision_weight_slowspam',
-			'antispamguard_decision_weight_subnet_abuse', 'antispamguard_decision_weight_random_gmail'
+			'antispamguard_decision_weight_subnet_abuse', 'antispamguard_decision_weight_random_gmail',
+			'antispamguard_decision_weight_hosting'
 		) as $key)
 		{
 			$schema[$key] = array('type' => 'int', 'min' => 0, 'max' => 255);
@@ -419,5 +421,39 @@ class settings_helper
 		}
 
 		return $row;
+	}
+
+	/**
+	 * Write one CSV line following RFC 4180: a field containing a comma, a quote
+	 * or a line break is wrapped in quotes and every inner quote is doubled.
+	 *
+	 * fputcsv() is not used because its default escape character leaves a quote
+	 * that follows a backslash undoubled. JSON columns such as decision_details
+	 * contain \" sequences, so that field ended early and the remaining text
+	 * spilled into extra columns in Excel and LibreOffice.
+	 *
+	 * @param resource $handle
+	 * @param array    $row
+	 * @return int|false Bytes written
+	 */
+	public static function write_csv_row($handle, array $row)
+	{
+		$fields = array();
+		foreach ($row as $value)
+		{
+			if (is_bool($value))
+			{
+				$value = $value ? '1' : '0';
+			}
+			$value = (string) $value;
+
+			if ($value !== '' && strpbrk($value, ",\"\r\n") !== false)
+			{
+				$value = '"' . str_replace('"', '""', $value) . '"';
+			}
+			$fields[] = $value;
+		}
+
+		return fwrite($handle, implode(',', $fields) . "\r\n");
 	}
 }
