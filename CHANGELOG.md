@@ -1,5 +1,23 @@
 # AntiSpam Guard Changelog
 
+## 3.3.93
+
+- ACP redesigned in the Mundo phpBB layout (the same used by Advanced Login, Friendly URLs and Download Center): header with version and protection status, side menu in groups, page header with the **Help for this page** button, cards, Yes/No switches, settings rows and a save bar that stays in view.
+- **Settings** is now split into four sub-tabs in the side menu: *Forms and modes*, *IPs and content*, *Decision and reputation*, *Alerts and maintenance*. **StopForumSpam** is split into *Settings and lists*, *Tests and reports* and *StopForumSpam logs*.
+- The sub-tabs are views of the existing ACP modes (request parameter `asg_tab`): no ACP module or permission changes. Every panel of a mode stays in the same form, so saving still stores all settings of that mode exactly as before; the sub-tab only chooses which panels are shown. Form actions, pagination and "back" links return to the sub-tab in use.
+- "Prefill report" links in the StopForumSpam logs open the *Tests and reports* sub-tab, where the report form is.
+- Export/import settings buttons moved next to the import box (*Alerts and maintenance*).
+- The help button of each sub-tab opens its own help topic (forms, IP lists, decision engine, maintenance, StopForumSpam).
+- The page script moved from the template to `adm/style/acp_antispamguard.js`.
+- No change to field names, saved settings, database tables or the public side. Added migration `v_3_3_93` to record the new version.
+
+## 3.3.92
+
+- New: **Help** tab in the ACP, with 14 topics: getting started, protected forms, hidden field and timing, IP lists, content filter, simulation and discreet mode, combined heuristic and weights, reputation/limits/bans, StopForumSpam, block logs, statistics and local databases, alerts and summaries, maintenance and troubleshooting. Available in English, Brazilian Portuguese and French.
+- Every tab has a **Help for this page** button in the header that opens the matching topic.
+- The help page is a view of the existing *About / Diagnostics* module, so no ACP module or permission changes. The texts live in a separate language file (`acp_help.php`) that is only loaded on the help page.
+- Added migration `v_3_3_92` to record the new version, and regression checks for the help keys in the three languages.
+
 ## 3.3.91
 
 - New: hosting provider signal for the decision engine. When the sender's IP address belongs to a hosting provider or data centre (where bots, proxies and VPNs run), points are added to the score. Default weight 20: on its own it never reaches the review threshold, it only counts together with another signal. Whitelisted IPs are skipped.

@@ -184,7 +184,7 @@ Para uma configuração equilibrada:
 
 ### Status
 
-Versão atual: **3.3.90**  
+Versão atual: **3.3.93**  
 Status: pronto para uso em produção.
 
 ---
@@ -364,7 +364,7 @@ For a balanced configuration:
 
 ### Status
 
-Current version: **3.3.90**  
+Current version: **3.3.93**  
 Status: production-ready.
 
 ---
