@@ -74,6 +74,51 @@ class main_module
 		return $this->sfs_controller;
 	}
 
+	/** Help sections, in display order (language keys ACP_ANTISPAMGUARD_HELP_<SLUG>_TITLE / _BODY). */
+	protected static $help_sections = array('start', 'forms', 'timing', 'ip', 'content', 'modes', 'decision', 'reputation', 'sfs', 'logs', 'stats', 'notifications', 'maintenance', 'trouble');
+
+	/** Help section opened by the "Help for this page" button of each ACP mode. */
+	protected static $help_topics = array(
+		'settings'      => 'forms',
+		'sfs'           => 'sfs',
+		'logs'          => 'logs',
+		'stats'         => 'stats',
+		'email_reports' => 'notifications',
+		'about'         => 'maintenance',
+	);
+
+	/**
+	 * Sub-tabs shown in the side menu. They live inside the existing ACP modes
+	 * (request parameter asg_tab), so no module migration is needed. Every panel
+	 * of the mode stays in the same form; the sub-tab only decides which panels
+	 * are visible, which keeps the save routines untouched.
+	 */
+	protected static $sub_tabs = array(
+		'settings' => array(
+			'forms' => array('icon' => 'fa-shield', 'title' => 'ACP_ANTISPAMGUARD_TAB_FORMS', 'help' => 'forms'),
+			'ip'    => array('icon' => 'fa-globe', 'title' => 'ACP_ANTISPAMGUARD_TAB_IP', 'help' => 'ip'),
+			'score' => array('icon' => 'fa-balance-scale', 'title' => 'ACP_ANTISPAMGUARD_TAB_SCORE', 'help' => 'decision'),
+			'maint' => array('icon' => 'fa-wrench', 'title' => 'ACP_ANTISPAMGUARD_TAB_MAINT', 'help' => 'maintenance'),
+		),
+		'sfs' => array(
+			'config' => array('icon' => 'fa-database', 'title' => 'ACP_ANTISPAMGUARD_TAB_SFS_CONFIG', 'help' => 'sfs'),
+			'tools'  => array('icon' => 'fa-flask', 'title' => 'ACP_ANTISPAMGUARD_TAB_SFS_TOOLS', 'help' => 'sfs'),
+			'logs'   => array('icon' => 'fa-list-alt', 'title' => 'ACP_ANTISPAMGUARD_TAB_SFS_LOGS', 'help' => 'sfs'),
+		),
+	);
+
+	/** Side menu entries of the modes without sub-tabs. */
+	protected static $mode_tabs = array(
+		'logs'          => array('icon' => 'fa-list-alt', 'title' => 'ACP_ANTISPAMGUARD_LOGS'),
+		'stats'         => array('icon' => 'fa-bar-chart', 'title' => 'ACP_ANTISPAMGUARD_STATS'),
+		'email_reports' => array('icon' => 'fa-bell', 'title' => 'ACP_ANTISPAMGUARD_EMAIL_REPORTS'),
+		'about'         => array('icon' => 'fa-stethoscope', 'title' => 'ACP_ANTISPAMGUARD_ABOUT'),
+		'help'          => array('icon' => 'fa-question-circle', 'title' => 'ACP_ANTISPAMGUARD_HELP'),
+	);
+
+	/** Current sub-tab ('' when the mode has none). */
+	protected $sub_tab = '';
+
 	public function main($id, $mode)
 	{
 		global $config, $db, $request, $template, $user, $table_prefix, $phpbb_container, $auth;
@@ -84,7 +129,36 @@ class main_module
 		$this->page_title = $user->lang('ACP_ANTISPAMGUARD_TITLE');
 
 		add_form_key('mundophpbb_antispamguard');
-		$this->assign_navigation($mode, $template, $auth, $config);
+
+		// The help page is a view of the "about" mode, so no new ACP module (and no module migration) is needed.
+		$show_help = ($mode === 'about' && $request->variable('asg_view', '') === 'help');
+
+		// Sub-tab of the settings and StopForumSpam modes. It travels in u_action so
+		// form actions, pagination and "back" links return to the same sub-tab.
+		$this->sub_tab = '';
+		if (isset(self::$sub_tabs[$mode]))
+		{
+			$tabs = array_keys(self::$sub_tabs[$mode]);
+			$tab = $request->variable('asg_tab', '');
+			if ($mode === 'sfs' && $request->variable('sfs_prefill_log_id', 0) > 0)
+			{
+				// "Prefill report" links must land on the panel that holds the report form.
+				$tab = 'tools';
+			}
+			$this->sub_tab = in_array($tab, $tabs, true) ? $tab : $tabs[0];
+			if ($this->sub_tab !== $tabs[0])
+			{
+				$this->u_action .= '&amp;asg_tab=' . $this->sub_tab;
+			}
+		}
+		$this->assign_navigation($show_help ? 'help' : $mode, $template, $auth, $config);
+
+		if ($show_help)
+		{
+			$this->page_title = $user->lang('ACP_ANTISPAMGUARD_HELP');
+			$this->show_help($template, $user);
+			return;
+		}
 
 		if ($mode === 'email_reports')
 		{
@@ -1234,14 +1308,88 @@ class main_module
 	 */
 	protected function assign_navigation($mode, $template, $auth, $config)
 	{
-		$tabs = array('settings', 'sfs', 'logs', 'stats', 'email_reports', 'about');
+		global $user;
+
+		$help_url = $this->u_action_for_mode('about') . '&amp;asg_view=help';
+		$can_email = (bool) $auth->acl_get('a_board');
+
+		$groups = array(
+			'protection' => array('title' => 'ACP_ANTISPAMGUARD_NAV_PROTECTION', 'tabs' => array()),
+			'sfs'        => array('title' => 'ACP_ANTISPAMGUARD_NAV_SFS', 'tabs' => array()),
+			'monitor'    => array('title' => 'ACP_ANTISPAMGUARD_NAV_MONITOR', 'tabs' => array()),
+			'support'    => array('title' => 'ACP_ANTISPAMGUARD_NAV_SUPPORT', 'tabs' => array()),
+		);
+
+		$current = array('icon' => 'fa-shield', 'title' => 'ACP_ANTISPAMGUARD_TITLE', 'help' => '');
+
+		foreach (self::$sub_tabs as $tab_mode => $tabs)
+		{
+			$first = key($tabs);
+			foreach ($tabs as $slug => $tab)
+			{
+				$active = ($mode === $tab_mode && $this->sub_tab === $slug);
+				$groups[($tab_mode === 'sfs') ? 'sfs' : 'protection']['tabs'][] = array(
+					'URL'    => $this->u_action_for_mode($tab_mode) . (($slug !== $first) ? '&amp;asg_tab=' . $slug : ''),
+					'ICON'   => $tab['icon'],
+					'TITLE'  => $user->lang($tab['title']),
+					'ACTIVE' => $active,
+				);
+				if ($active)
+				{
+					$current = $tab;
+				}
+			}
+		}
+
+		foreach (self::$mode_tabs as $slug => $tab)
+		{
+			if ($slug === 'email_reports' && !$can_email)
+			{
+				continue;
+			}
+
+			$active = ($mode === $slug);
+			$groups[in_array($slug, array('about', 'help'), true) ? 'support' : 'monitor']['tabs'][] = array(
+				'URL'    => ($slug === 'help') ? $help_url : $this->u_action_for_mode($slug),
+				'ICON'   => $tab['icon'],
+				'TITLE'  => $user->lang($tab['title']),
+				'ACTIVE' => $active,
+			);
+			if ($active)
+			{
+				$current = $tab + array('help' => isset(self::$help_topics[$slug]) ? self::$help_topics[$slug] : '');
+			}
+		}
+
+		foreach ($groups as $key => $group)
+		{
+			$template->assign_block_vars('asga_groups', array(
+				'KEY'   => $key,
+				'TITLE' => $user->lang($group['title']),
+			));
+			foreach ($group['tabs'] as $tab)
+			{
+				$template->assign_block_vars('asga_groups.tabs', $tab);
+			}
+		}
+
+		$enabled = !empty($config['antispamguard_enabled']);
+		$simulation = !empty($config['antispamguard_simulation_mode']);
+
 		$vars = array(
 			'ASG_CURRENT_MODE' => (string) $mode,
 			'ASG_EXTENSION_VERSION' => $this->get_settings_helper()->get_extension_version($config),
-			'S_ASG_CAN_EMAIL_REPORTS' => (bool) $auth->acl_get('a_board'),
+			'S_ASG_CAN_EMAIL_REPORTS' => $can_email,
+			'ASGA_TAB' => (string) $this->sub_tab,
+			'ASGA_TAB_TITLE' => $user->lang($current['title']),
+			'ASGA_TAB_ICON' => $current['icon'],
+			'S_ASGA_ENABLED' => $enabled,
+			'S_ASGA_SIMULATION' => $enabled && $simulation,
+			'U_ASG_TAB_HELP' => $help_url,
+			'U_ASG_HELP' => !empty($current['help']) ? $help_url . '#asg-help-' . $current['help'] : '',
 		);
 
-		foreach ($tabs as $tab)
+		foreach (array('settings', 'sfs', 'logs', 'stats', 'email_reports', 'about') as $tab)
 		{
 			$vars['U_ASG_TAB_' . strtoupper($tab)] = $this->u_action_for_mode($tab);
 		}
@@ -1249,9 +1397,38 @@ class main_module
 		$template->assign_vars($vars);
 	}
 
+	/**
+	 * Help page: one card per section, texts in language/<iso>/acp_help.php.
+	 */
+	protected function show_help($template, $user)
+	{
+		$user->add_lang_ext('mundophpbb/antispamguard', 'acp_help');
+
+		$sections = array();
+		$number = 0;
+
+		foreach (self::$help_sections as $slug)
+		{
+			$key = 'ACP_ANTISPAMGUARD_HELP_' . strtoupper($slug);
+			$number++;
+
+			$sections[] = array(
+				'ID'     => 'asg-help-' . $slug,
+				'NUMBER' => $number,
+				'TITLE'  => $user->lang($key . '_TITLE'),
+				'BODY'   => $user->lang($key . '_BODY'),
+			);
+		}
+
+		$template->assign_vars(array(
+			'S_HELP' => true,
+			'ASG_HELP_SECTIONS' => $sections,
+		));
+	}
+
 	protected function u_action_for_mode($mode)
 	{
-		$url = preg_replace('/(&amp;|&)mode=[^&]*/', '', (string) $this->u_action);
+		$url = preg_replace('/(&amp;|&)(mode|asg_tab)=[^&]*/', '', (string) $this->u_action);
 
 		return $url . '&amp;mode=' . $mode;
 	}

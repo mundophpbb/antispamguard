@@ -898,3 +898,23 @@ $lang['ACP_ANTISPAMGUARD_LOG_PHPBB_ERRORS'] = 'phpBB messages';
 $lang['ACP_ANTISPAMGUARD_LOG_BULK_MARKED'] = 'Marked:';
 $lang['ACP_ANTISPAMGUARD_LOG_BULK_CLEANUP'] = 'Clean-up:';
 $lang['ACP_ANTISPAMGUARD_FILTERS_ACTIVE'] = 'active';
+
+// 3.3.92 help page
+$lang['ACP_ANTISPAMGUARD_HELP'] = 'Help';
+$lang['ACP_ANTISPAMGUARD_HELP_CONTEXT'] = 'Help for this page';
+
+// 3.3.93 side menu (Mundo phpBB ACP layout)
+$lang['ACP_ANTISPAMGUARD_NAV_PROTECTION'] = 'Protection';
+$lang['ACP_ANTISPAMGUARD_NAV_SFS'] = 'StopForumSpam';
+$lang['ACP_ANTISPAMGUARD_NAV_MONITOR'] = 'Monitoring';
+$lang['ACP_ANTISPAMGUARD_NAV_SUPPORT'] = 'Support';
+$lang['ACP_ANTISPAMGUARD_TAB_FORMS'] = 'Forms and modes';
+$lang['ACP_ANTISPAMGUARD_TAB_IP'] = 'IPs and content';
+$lang['ACP_ANTISPAMGUARD_TAB_SCORE'] = 'Decision and reputation';
+$lang['ACP_ANTISPAMGUARD_TAB_MAINT'] = 'Alerts and maintenance';
+$lang['ACP_ANTISPAMGUARD_TAB_SFS_CONFIG'] = 'Settings and lists';
+$lang['ACP_ANTISPAMGUARD_TAB_SFS_TOOLS'] = 'Tests and reports';
+$lang['ACP_ANTISPAMGUARD_TAB_SFS_LOGS'] = 'StopForumSpam logs';
+$lang['ACP_ANTISPAMGUARD_CHIP_ACTIVE'] = 'Protection active';
+$lang['ACP_ANTISPAMGUARD_CHIP_INACTIVE'] = 'Protection off';
+$lang['ACP_ANTISPAMGUARD_CHIP_SIMULATION'] = 'Simulation mode';
