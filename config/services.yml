@@ -18,6 +18,11 @@ services:
             - '@mundophpbb.antispamguard.sfs_cache'
             - '@config'
 
+    mundophpbb.antispamguard.akismet_client:
+        class: mundophpbb\antispamguard\service\akismet_client
+        arguments:
+            - '@config'
+
     mundophpbb.antispamguard.sfs_log:
         class: mundophpbb\antispamguard\service\sfs_log
         arguments:
@@ -101,6 +106,8 @@ services:
             - '@mundophpbb.antispamguard.registration_audit'
             - '@mundophpbb.antispamguard.decision_engine'
             - '@mundophpbb.antispamguard.hosting_index'
+            - '@mundophpbb.antispamguard.akismet_client'
+            - '@auth'
         tags:
             - { name: event.listener }
 

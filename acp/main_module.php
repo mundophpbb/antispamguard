@@ -75,7 +75,7 @@ class main_module
 	}
 
 	/** Help sections, in display order (language keys ACP_ANTISPAMGUARD_HELP_<SLUG>_TITLE / _BODY). */
-	protected static $help_sections = array('start', 'forms', 'timing', 'ip', 'content', 'modes', 'decision', 'reputation', 'sfs', 'logs', 'stats', 'notifications', 'maintenance', 'trouble');
+	protected static $help_sections = array('start', 'forms', 'timing', 'ip', 'content', 'modes', 'decision', 'reputation', 'sfs', 'akismet', 'logs', 'stats', 'notifications', 'maintenance', 'trouble');
 
 	/** Help section opened by the "Help for this page" button of each ACP mode. */
 	protected static $help_topics = array(
@@ -98,6 +98,7 @@ class main_module
 			'forms' => array('icon' => 'fa-shield', 'title' => 'ACP_ANTISPAMGUARD_TAB_FORMS', 'help' => 'forms'),
 			'ip'    => array('icon' => 'fa-globe', 'title' => 'ACP_ANTISPAMGUARD_TAB_IP', 'help' => 'ip'),
 			'score' => array('icon' => 'fa-balance-scale', 'title' => 'ACP_ANTISPAMGUARD_TAB_SCORE', 'help' => 'decision'),
+			'akismet' => array('icon' => 'fa-comments-o', 'title' => 'ACP_ANTISPAMGUARD_TAB_AKISMET', 'help' => 'akismet'),
 			'maint' => array('icon' => 'fa-wrench', 'title' => 'ACP_ANTISPAMGUARD_TAB_MAINT', 'help' => 'maintenance'),
 		),
 		'sfs' => array(
@@ -390,6 +391,28 @@ class main_module
 			$summary = $this->get_sfs_controller()->handle_sfs_moderation_action($db, $request, $user, $config, $table_prefix);
 
 			trigger_error($user->lang('ACP_ANTISPAMGUARD_SFS_MODERATION_DONE', $summary['reported'], $summary['blocked'], $summary['already_blocked'], $summary['allowed'], $summary['cleared'], $summary['skipped'], $summary['failed']) . adm_back_link($this->u_action));
+		}
+
+		if ($request->is_set_post('remove_akismet_api_key'))
+		{
+			if (!check_form_key('mundophpbb_antispamguard'))
+			{
+				trigger_error($user->lang('FORM_INVALID') . adm_back_link($this->u_action), E_USER_WARNING);
+			}
+
+			$config->set('antispamguard_akismet_api_key', '', false);
+
+			trigger_error($user->lang('ACP_ANTISPAMGUARD_AKISMET_API_KEY_REMOVED') . adm_back_link($this->u_action));
+		}
+
+		if ($request->is_set_post('akismet_test'))
+		{
+			if (!check_form_key('mundophpbb_antispamguard'))
+			{
+				trigger_error($user->lang('FORM_INVALID') . adm_back_link($this->u_action), E_USER_WARNING);
+			}
+
+			$this->test_akismet($user);
 		}
 
 		if ($request->is_set_post('remove_sfs_api_key'))
@@ -976,6 +999,31 @@ class main_module
 			{
 				$config->set('antispamguard_autoban_duration', max(60, $request->variable('antispamguard_autoban_duration', 86400)));
 			}
+			if ($request->is_set_post('antispamguard_akismet_action'))
+			{
+				foreach (array('enabled', 'check_register', 'check_posts', 'check_contact', 'send_email') as $akismet_switch)
+				{
+					$config->set('antispamguard_akismet_' . $akismet_switch, $request->variable('antispamguard_akismet_' . $akismet_switch, 0) ? 1 : 0);
+				}
+
+				$akismet_action = $request->variable('antispamguard_akismet_action', 'score');
+				$config->set('antispamguard_akismet_action', in_array($akismet_action, array('block', 'score', 'log_only'), true) ? $akismet_action : 'score');
+
+				$akismet_member_action = $request->variable('antispamguard_akismet_member_action', 'queue');
+				$config->set('antispamguard_akismet_member_action', in_array($akismet_member_action, array('queue', 'block', 'log_only'), true) ? $akismet_member_action : 'queue');
+
+				$config->set('antispamguard_akismet_skip_posts', max(0, min(1000000, $request->variable('antispamguard_akismet_skip_posts', 0))));
+				$config->set('antispamguard_akismet_timeout', max(1, min(10, $request->variable('antispamguard_akismet_timeout', 3))));
+				$config->set('antispamguard_decision_weight_akismet', max(0, min(255, $request->variable('antispamguard_decision_weight_akismet', 60))));
+
+				// The key is never shown again: an empty field keeps the saved one
+				$akismet_api_key = trim($request->variable('antispamguard_akismet_api_key', '', true));
+				if ($akismet_api_key !== '')
+				{
+					$config->set('antispamguard_akismet_api_key', $this->sanitize_secret($akismet_api_key, 191), false);
+				}
+			}
+
 			trigger_error($user->lang('ACP_ANTISPAMGUARD_SAVED') . adm_back_link($this->u_action));
 		}
 
@@ -1128,6 +1176,25 @@ class main_module
 			'DECISION_WEIGHT_IP_REPUTATION' => isset($config['antispamguard_decision_weight_ip_reputation']) ? (int) $config['antispamguard_decision_weight_ip_reputation'] : 0,
 			'DECISION_WEIGHT_SLOWSPAM' => isset($config['antispamguard_decision_weight_slowspam']) ? (int) $config['antispamguard_decision_weight_slowspam'] : 15,
 			'HOSTING_ENABLED' => !isset($config['antispamguard_hosting_enabled']) || !empty($config['antispamguard_hosting_enabled']),
+			'AKISMET_ENABLED' => !empty($config['antispamguard_akismet_enabled']),
+			'AKISMET_KEY_CONFIGURED' => !empty($config['antispamguard_akismet_api_key']),
+			'AKISMET_KEY_MASKED' => !empty($config['antispamguard_akismet_api_key']) ? $this->mask_secret((string) $config['antispamguard_akismet_api_key']) : '',
+			'AKISMET_CHECK_REGISTER' => !empty($config['antispamguard_akismet_check_register']),
+			'AKISMET_CHECK_POSTS' => !empty($config['antispamguard_akismet_check_posts']),
+			'AKISMET_CHECK_CONTACT' => !empty($config['antispamguard_akismet_check_contact']),
+			'AKISMET_SEND_EMAIL' => !isset($config['antispamguard_akismet_send_email']) || !empty($config['antispamguard_akismet_send_email']),
+			'AKISMET_ACTION' => isset($config['antispamguard_akismet_action']) ? (string) $config['antispamguard_akismet_action'] : 'score',
+			'AKISMET_MEMBER_ACTION' => isset($config['antispamguard_akismet_member_action']) ? (string) $config['antispamguard_akismet_member_action'] : 'queue',
+			'AKISMET_SKIP_POSTS' => isset($config['antispamguard_akismet_skip_posts']) ? (int) $config['antispamguard_akismet_skip_posts'] : 0,
+			'AKISMET_TIMEOUT' => isset($config['antispamguard_akismet_timeout']) ? (int) $config['antispamguard_akismet_timeout'] : 3,
+			'DECISION_WEIGHT_AKISMET' => isset($config['antispamguard_decision_weight_akismet']) ? (int) $config['antispamguard_decision_weight_akismet'] : 60,
+			'AKISMET_COUNT_CHECKS' => isset($config['antispamguard_akismet_count_checks']) ? (int) $config['antispamguard_akismet_count_checks'] : 0,
+			'AKISMET_COUNT_SPAM' => isset($config['antispamguard_akismet_count_spam']) ? (int) $config['antispamguard_akismet_count_spam'] : 0,
+			'AKISMET_LAST_OK' => !empty($config['antispamguard_akismet_last_ok_time']) ? $user->format_date((int) $config['antispamguard_akismet_last_ok_time']) : '',
+			'AKISMET_LAST_ERROR_TIME' => !empty($config['antispamguard_akismet_last_error_time']) ? $user->format_date((int) $config['antispamguard_akismet_last_error_time']) : '',
+			'AKISMET_LAST_ERROR' => isset($config['antispamguard_akismet_last_error']) ? (string) $config['antispamguard_akismet_last_error'] : '',
+			'S_AKISMET_PAUSED' => !empty($config['antispamguard_akismet_circuit_until']) && (int) $config['antispamguard_akismet_circuit_until'] > time(),
+			'S_AKISMET_NEEDS_ENGINE' => empty($config['antispamguard_decision_engine_enabled']),
 			'DECISION_WEIGHT_HOSTING' => isset($config['antispamguard_decision_weight_hosting']) ? (int) $config['antispamguard_decision_weight_hosting'] : 20,
 			'HOSTING_ASN_INCLUDE' => isset($config['antispamguard_hosting_asn_include']) ? str_replace(',', ', ', (string) $config['antispamguard_hosting_asn_include']) : '',
 			'HOSTING_ASN_EXCLUDE' => isset($config['antispamguard_hosting_asn_exclude']) ? str_replace(',', ', ', (string) $config['antispamguard_hosting_asn_exclude']) : '',
@@ -1280,6 +1347,54 @@ class main_module
 	protected function normalize_group_ids($raw_group_ids)
 	{
 		return $this->get_settings_helper()->normalize_group_ids($raw_group_ids);
+	}
+
+	/**
+	 * Checks the saved Akismet key and runs the test call that Akismet documents:
+	 * an author named "akismet-guaranteed-spam" must come back as spam. The call
+	 * is flagged as a test, so it does not train the service.
+	 */
+	protected function test_akismet($user)
+	{
+		global $phpbb_container;
+
+		$client = $phpbb_container->get('mundophpbb.antispamguard.akismet_client');
+
+		if (!$client->has_api_key())
+		{
+			trigger_error($user->lang('ACP_ANTISPAMGUARD_AKISMET_TEST_NO_KEY') . adm_back_link($this->u_action), E_USER_WARNING);
+		}
+
+		$board_url = generate_board_url();
+		$key = $client->verify_key($board_url);
+
+		if (!$key['ok'])
+		{
+			$message = ($key['status'] === 'invalid') ? 'ACP_ANTISPAMGUARD_AKISMET_TEST_INVALID' : 'ACP_ANTISPAMGUARD_AKISMET_TEST_UNREACHABLE';
+			$detail = ($key['detail'] !== '') ? '<br><samp>' . utf8_htmlspecialchars($key['detail']) . '</samp>' : '';
+
+			trigger_error($user->lang($message) . $detail . adm_back_link($this->u_action), E_USER_WARNING);
+		}
+
+		$check = $client->check(array(
+			'blog'            => $board_url,
+			'user_ip'         => (string) $user->ip,
+			'user_agent'      => 'AntiSpamGuard key test',
+			'comment_type'    => 'forum-post',
+			'comment_author'  => 'akismet-guaranteed-spam',
+			'comment_content' => 'AntiSpam Guard test call.',
+			'blog_charset'    => 'UTF-8',
+			'is_test'         => 'true',
+		));
+
+		if ($check['status'] !== \mundophpbb\antispamguard\service\akismet_client::STATUS_SPAM)
+		{
+			$detail = ($check['detail'] !== '') ? '<br><samp>' . utf8_htmlspecialchars($check['detail']) . '</samp>' : '';
+
+			trigger_error($user->lang('ACP_ANTISPAMGUARD_AKISMET_TEST_CHECK_FAILED') . $detail . adm_back_link($this->u_action), E_USER_WARNING);
+		}
+
+		trigger_error($user->lang('ACP_ANTISPAMGUARD_AKISMET_TEST_OK') . adm_back_link($this->u_action));
 	}
 
 	protected function sanitize_secret($value, $max_length)

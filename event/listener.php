@@ -22,6 +22,7 @@ use mundophpbb\antispamguard\service\registration_policy;
 use mundophpbb\antispamguard\service\registration_audit;
 use mundophpbb\antispamguard\service\decision_engine;
 use mundophpbb\antispamguard\service\hosting_index;
+use mundophpbb\antispamguard\service\akismet_client;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 
 
@@ -47,10 +48,20 @@ class listener implements EventSubscriberInterface
 	protected $submission_keys = array();
 	protected $last_decision_context = array();
 	protected $hosting_index;
+	/** @var akismet_client|null */
+	protected $akismet;
+	/** @var \phpbb\auth\auth|null */
+	protected $auth;
+	/** @var array Akismet verdicts of this request, by form type */
+	protected $akismet_verdicts = array();
+	/** @var bool A member's post that Akismet flagged goes to the moderation queue */
+	protected $akismet_queue_post = false;
 
-	public function __construct(config $config, request_interface $request, template $template, user $user, driver_interface $db, $table_prefix, sfs_decision $sfs_decision, ip_reputation $ip_reputation, ip_rate_limit $ip_rate_limit, form_guard $form_guard, ip_matcher $ip_matcher, registration_audit $registration_audit, decision_engine $decision_engine, ?hosting_index $hosting_index = null)
+	public function __construct(config $config, request_interface $request, template $template, user $user, driver_interface $db, $table_prefix, sfs_decision $sfs_decision, ip_reputation $ip_reputation, ip_rate_limit $ip_rate_limit, form_guard $form_guard, ip_matcher $ip_matcher, registration_audit $registration_audit, decision_engine $decision_engine, ?hosting_index $hosting_index = null, ?akismet_client $akismet = null, ?\phpbb\auth\auth $auth = null)
 	{
 		$this->hosting_index = $hosting_index;
+		$this->akismet = $akismet;
+		$this->auth = $auth;
 		$this->config = $config;
 		$this->request = $request;
 		$this->template = $template;
@@ -74,6 +85,7 @@ class listener implements EventSubscriberInterface
 			'core.ucp_register_requests_after'      => array('observe_registration_request', 1000),
 			'core.ucp_register_data_after'          => array('validate_registration', 1000),
 			'core.posting_modify_submission_errors' => 'validate_posting',
+			'core.posting_modify_submit_post_before' => 'queue_flagged_post',
 		);
 	}
 
@@ -282,17 +294,225 @@ class listener implements EventSubscriberInterface
 			return;
 		}
 
-		if ((!isset($this->config['antispamguard_posts_guests_only']) || !empty($this->config['antispamguard_posts_guests_only'])) && (int) $this->user->data['user_id'] !== ANONYMOUS)
-		{
-			return;
-		}
-
 		if ($this->user_primary_group_is_bypassed())
 		{
 			return;
 		}
 
-		$this->validate_submission($event, 'post');
+		$registered = (int) $this->user->data['user_id'] !== ANONYMOUS;
+
+		if (!$registered || (isset($this->config['antispamguard_posts_guests_only']) && empty($this->config['antispamguard_posts_guests_only'])))
+		{
+			$this->validate_submission($event, 'post');
+		}
+
+		// A member's post is judged by Akismet on its own, with its own action:
+		// an account that was taken over posts spam without tripping the form checks.
+		if ($registered)
+		{
+			$this->validate_member_post_with_akismet($event);
+		}
+	}
+
+	/**
+	 * Akismet check of a post written by a registered member.
+	 */
+	protected function validate_member_post_with_akismet($event)
+	{
+		// Already rejected by phpBB or by the checks above: nothing would be posted
+		if (!empty($event['error']))
+		{
+			return;
+		}
+
+		// Only new content: a moderator editing a post is not posting it
+		$mode = isset($event['mode']) ? (string) $event['mode'] : '';
+		if (!in_array($mode, array('post', 'reply', 'quote'), true))
+		{
+			return;
+		}
+
+		$ip = (string) $this->user->ip;
+		if ($this->ip_whitelist_matches($ip) && $this->get_ip_whitelist_mode() === 'total')
+		{
+			return;
+		}
+
+		if ($this->get_akismet_verdict('post', true) !== akismet_client::STATUS_SPAM)
+		{
+			return;
+		}
+
+		$this->user->add_lang_ext('mundophpbb/antispamguard', 'common');
+
+		$weight = isset($this->config['antispamguard_decision_weight_akismet']) ? max(0, min(255, (int) $this->config['antispamguard_decision_weight_akismet'])) : 60;
+		$action = isset($this->config['antispamguard_akismet_member_action']) ? (string) $this->config['antispamguard_akismet_member_action'] : 'queue';
+		$simulation = !empty($this->config['antispamguard_simulation_mode']);
+
+		$this->last_decision_context = array(
+			'form_type' => 'post',
+			'score' => $weight,
+			'matched_rules' => 'akismet_spam',
+			'engine_action' => ($action === 'block') ? 'block' : 'log',
+			'decision_source' => 'direct_rule',
+			'engine_version' => 1,
+			'contributions' => array('akismet_spam' => $weight),
+			'member_action' => $simulation ? 'simulation' : $action,
+		);
+
+		if ($simulation)
+		{
+			$this->write_log('simulation_akismet_spam', 'post');
+			return;
+		}
+
+		if ($action === 'block')
+		{
+			$this->write_log('akismet_spam', 'post');
+			$errors = $event['error'];
+			$errors[] = $this->get_block_message('akismet_spam');
+			$event['error'] = $errors;
+			return;
+		}
+
+		// "queue" holds the post for a moderator; "log_only" only records it
+		$this->write_log('audit:akismet_spam', 'post');
+		$this->akismet_queue_post = ($action === 'queue');
+	}
+
+	/**
+	 * Sends to the moderation queue the post that Akismet flagged in this request.
+	 */
+	public function queue_flagged_post($event)
+	{
+		if (!$this->akismet_queue_post || !defined('ITEM_UNAPPROVED'))
+		{
+			return;
+		}
+
+		$data = $event['data'];
+		$data['force_approved_state'] = ITEM_UNAPPROVED;
+		$event['data'] = $data;
+	}
+
+	/**
+	 * Verdict of Akismet for this submission: spam, ham, error or '' (not checked).
+	 *
+	 * @param string $form_type register, post or contact
+	 * @param bool   $member_post True for the Akismet-only check of a member's post
+	 * @return string
+	 */
+	protected function get_akismet_verdict($form_type, $member_post = false)
+	{
+		$form_type = (string) $form_type;
+
+		if (isset($this->akismet_verdicts[$form_type]))
+		{
+			return $this->akismet_verdicts[$form_type];
+		}
+
+		$this->akismet_verdicts[$form_type] = '';
+
+		if ($this->akismet === null || !$this->akismet->is_enabled())
+		{
+			return '';
+		}
+
+		$switches = array(
+			'register' => 'antispamguard_akismet_check_register',
+			'post'     => 'antispamguard_akismet_check_posts',
+			'contact'  => 'antispamguard_akismet_check_contact',
+		);
+
+		if (!isset($switches[$form_type]) || empty($this->config[$switches[$form_type]]))
+		{
+			return '';
+		}
+
+		$registered = (int) $this->user->data['user_id'] !== ANONYMOUS;
+
+		// Members' posts have their own check and action (validate_member_post_with_akismet)
+		if ($form_type === 'post' && $registered && !$member_post)
+		{
+			return '';
+		}
+
+		if ($registered && $this->akismet_user_is_exempt())
+		{
+			return '';
+		}
+
+		$data = array(
+			'blog'         => function_exists('generate_board_url') ? generate_board_url() : '',
+			'user_ip'      => (string) $this->user->ip,
+			'user_agent'   => (string) $this->request->server('HTTP_USER_AGENT', ''),
+			'referrer'     => (string) $this->request->server('HTTP_REFERER', ''),
+			'blog_charset' => 'UTF-8',
+			'blog_lang'    => isset($this->config['default_lang']) ? str_replace('-', '_', (string) $this->config['default_lang']) : '',
+		);
+
+		$send_email = !isset($this->config['antispamguard_akismet_send_email']) || !empty($this->config['antispamguard_akismet_send_email']);
+		$subject = trim((string) $this->request->variable('subject', '', true));
+		$message = trim((string) $this->request->variable('message', '', true));
+
+		if ($form_type === 'register')
+		{
+			$data['comment_type'] = 'signup';
+			$data['comment_author'] = (string) $this->request->variable('username', '', true);
+			$email = (string) $this->request->variable('email', '', true);
+		}
+		else
+		{
+			$data['comment_type'] = ($form_type === 'contact') ? 'contact-form' : ((string) $this->request->variable('mode', '') === 'post' ? 'forum-post' : 'reply');
+			$data['comment_content'] = trim($subject . "\n\n" . $message);
+
+			if ($registered)
+			{
+				$data['comment_author'] = isset($this->user->data['username']) ? (string) $this->user->data['username'] : '';
+				$email = isset($this->user->data['user_email']) ? (string) $this->user->data['user_email'] : '';
+			}
+			else
+			{
+				$data['comment_author'] = ($form_type === 'contact')
+					? (string) $this->request->variable('name', '', true)
+					: (string) $this->request->variable('username', '', true);
+				$email = (string) $this->request->variable('email', '', true);
+			}
+
+			// Nothing to judge
+			if ($data['comment_content'] === '')
+			{
+				return '';
+			}
+		}
+
+		if ($send_email)
+		{
+			$data['comment_author_email'] = $email;
+		}
+
+		$result = $this->akismet->check($data);
+		$this->akismet_verdicts[$form_type] = (string) $result['status'];
+
+		return $this->akismet_verdicts[$form_type];
+	}
+
+	/**
+	 * Administrators, moderators and members past the configured number of
+	 * posts are not sent to Akismet.
+	 */
+	protected function akismet_user_is_exempt()
+	{
+		if ($this->auth !== null && ($this->auth->acl_get('a_') || $this->auth->acl_getf_global('m_')))
+		{
+			return true;
+		}
+
+		$skip_posts = isset($this->config['antispamguard_akismet_skip_posts']) ? (int) $this->config['antispamguard_akismet_skip_posts'] : 0;
+
+		return $skip_posts > 0
+			&& isset($this->user->data['user_posts'])
+			&& (int) $this->user->data['user_posts'] >= $skip_posts;
 	}
 
 	/**
@@ -555,6 +775,28 @@ class listener implements EventSubscriberInterface
 			// and localhost settings. It runs only when a decisive local rule
 			// skipped the regular SFS lookup, avoiding duplicate clean logs.
 			$this->force_sfs_debug_trace($reasons, $form_type);
+		}
+
+		// Akismet judges the content. Like SFS it is a last-mile remote check:
+		// nothing is sent for a submission that a local rule already stopped.
+		if (!$ip_whitelisted && !$this->has_definitive_local_block($reasons, $form_type)
+			&& $this->get_akismet_verdict($form_type) === akismet_client::STATUS_SPAM)
+		{
+			$akismet_action = isset($this->config['antispamguard_akismet_action']) ? (string) $this->config['antispamguard_akismet_action'] : 'score';
+
+			if ($akismet_action === 'block')
+			{
+				$reasons[] = 'akismet_spam';
+			}
+			else if ($akismet_action === 'log_only' || !$this->decision_engine->is_enabled())
+			{
+				// Without the combined heuristic there is no score to add to: record only
+				$audit_reasons[] = 'akismet_spam';
+			}
+			else
+			{
+				$score_signals[] = 'akismet_spam';
+			}
 		}
 
 		if (!$ip_whitelisted && !$this->has_definitive_local_block($reasons, $form_type) && !empty($this->config['antispamguard_ip_reputation_enabled']))
@@ -927,11 +1169,11 @@ class listener implements EventSubscriberInterface
 
 		$parts = array_map('trim', explode(',', $this->strip_audit_reason_prefix($reason)));
 		$has_combined_decision = in_array('combined_decision', $parts, true);
-		$has_sfs_reason = in_array('sfs_reputation', $parts, true) || in_array('sfs_identity', $parts, true);
+		$has_sfs_reason = in_array('sfs_reputation', $parts, true) || in_array('sfs_identity', $parts, true) || in_array('akismet_spam', $parts, true);
 
 		foreach ($parts as $part)
 		{
-			if ($part !== '' && !in_array($part, array('sfs_reputation', 'sfs_identity', 'combined_decision', 'possible_false_positive'), true))
+			if ($part !== '' && !in_array($part, array('sfs_reputation', 'sfs_identity', 'akismet_spam', 'combined_decision', 'possible_false_positive'), true))
 			{
 				return true;
 			}
@@ -1002,7 +1244,7 @@ class listener implements EventSubscriberInterface
 			return;
 		}
 
-		$important = array('combined_decision', 'slow_spam', 'ip_rate_limit', 'subnet_abuse', 'random_gmail', 'sfs_reputation', 'sfs_identity');
+		$important = array('combined_decision', 'slow_spam', 'ip_rate_limit', 'subnet_abuse', 'random_gmail', 'sfs_reputation', 'sfs_identity', 'akismet_spam');
 
 		$matched = false;
 		foreach ($important as $item)
@@ -1177,6 +1419,7 @@ class listener implements EventSubscriberInterface
 			'hosting_provider' => in_array('hosting_provider', $reasons, true),
 			'slow_spam' => in_array('slow_spam', $reasons, true),
 			'sfs' => in_array('sfs_reputation', $reasons, true) || in_array('sfs_identity', $reasons, true),
+			'akismet' => in_array('akismet_spam', $reasons, true),
 			'ip_reputation_score' => 0,
 		);
 
@@ -1272,6 +1515,8 @@ class listener implements EventSubscriberInterface
 			case 'sfs_reputation':
 			case 'sfs_identity':
 				return 'simulation_sfs_reputation';
+			case 'akismet_spam':
+				return 'simulation_akismet_spam';
 			case 'honeypot':
 			default:
 				return 'simulation_honeypot';
@@ -1297,6 +1542,7 @@ class listener implements EventSubscriberInterface
 				return $this->user->lang('ANTISPAMGUARD_BLOCKED_TIME');
 			case 'content_filter':
 			case 'too_many_urls':
+			case 'akismet_spam':
 				return $this->user->lang('ANTISPAMGUARD_BLOCKED_CONTENT');
 			case 'sfs_reputation':
 			case 'sfs_identity':
@@ -1675,6 +1921,7 @@ class listener implements EventSubscriberInterface
 			'hosting_provider' => 20,
 			'sfs_reputation' => 50,
 			'sfs_identity' => 80,
+			'akismet_spam' => 60,
 			'ip_reputation' => 40,
 			'ip_blacklist' => 100,
 			'content_filter' => 20,
@@ -1787,6 +2034,7 @@ class listener implements EventSubscriberInterface
 			'hosting_provider' => in_array('hosting_provider', $reasons, true),
 			'slow_spam' => in_array('slow_spam', $reasons, true),
 			'sfs' => in_array('sfs_reputation', $reasons, true) || in_array('sfs_identity', $reasons, true),
+			'akismet' => in_array('akismet_spam', $reasons, true),
 			'ip_reputation_score' => 0,
 		);
 

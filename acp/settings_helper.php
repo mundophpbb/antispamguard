@@ -172,7 +172,12 @@ class settings_helper
 			'antispamguard_subnet_rate_limit_enabled',
 			'antispamguard_random_gmail_enabled',
 			'antispamguard_random_gmail_register_enabled',
-			'antispamguard_hosting_enabled'
+			'antispamguard_hosting_enabled',
+			'antispamguard_akismet_enabled',
+			'antispamguard_akismet_check_register',
+			'antispamguard_akismet_check_posts',
+			'antispamguard_akismet_check_contact',
+			'antispamguard_akismet_send_email'
 		) as $key)
 		{
 			$schema[$key] = array('type' => 'bool');
@@ -194,6 +199,8 @@ class settings_helper
 		$schema['antispamguard_subnet_rate_limit_action'] = array('type' => 'enum', 'values' => array('block', 'score', 'log_only'));
 		$schema['antispamguard_sfs_action_mode'] = array('type' => 'enum', 'values' => array('block', 'soft', 'log_only'));
 		$schema['antispamguard_sfs_partial_action'] = array('type' => 'enum', 'values' => array('review', 'score', 'block'));
+		$schema['antispamguard_akismet_action'] = array('type' => 'enum', 'values' => array('block', 'score', 'log_only'));
+		$schema['antispamguard_akismet_member_action'] = array('type' => 'enum', 'values' => array('queue', 'block', 'log_only'));
 
 		$integer_ranges = array(
 			'antispamguard_max_urls' => array(0, 1000),
@@ -234,7 +241,9 @@ class settings_helper
 			'antispamguard_slowspam_cleanup_interval' => array(3600, 604800),
 			'antispamguard_alerts_retention' => array(3600, 31536000),
 			'antispamguard_subnet_rate_limit_window' => array(60, 604800),
-			'antispamguard_subnet_rate_limit_max_hits' => array(1, 100000)
+			'antispamguard_subnet_rate_limit_max_hits' => array(1, 100000),
+			'antispamguard_akismet_skip_posts' => array(0, 1000000),
+			'antispamguard_akismet_timeout' => array(1, 10)
 		);
 		foreach ($integer_ranges as $key => $range)
 		{
@@ -250,7 +259,7 @@ class settings_helper
 			'antispamguard_decision_weight_rate_limit', 'antispamguard_decision_weight_sfs',
 			'antispamguard_decision_weight_ip_reputation', 'antispamguard_decision_weight_slowspam',
 			'antispamguard_decision_weight_subnet_abuse', 'antispamguard_decision_weight_random_gmail',
-			'antispamguard_decision_weight_hosting'
+			'antispamguard_decision_weight_hosting', 'antispamguard_decision_weight_akismet'
 		) as $key)
 		{
 			$schema[$key] = array('type' => 'int', 'min' => 0, 'max' => 255);

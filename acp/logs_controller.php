@@ -52,7 +52,7 @@ class logs_controller
 		'phpbb_rejected', 'honeypot', 'timestamp', 'timestamp_too_fast', 'timestamp_expired',
 		'ip_reputation', 'content_filter', 'too_many_urls', 'ip_rate_limit', 'ip_blacklist',
 		'sfs_reputation', 'sfs_identity', 'subnet_abuse', 'random_gmail', 'hosting_provider', 'possible_false_positive',
-		'combined_decision', 'slow_spam',
+		'combined_decision', 'slow_spam', 'akismet_spam', 'simulation_akismet_spam',
 		'simulation_honeypot', 'simulation_timestamp', 'simulation_timestamp_too_fast',
 		'simulation_timestamp_expired', 'simulation_content_filter',
 		'simulation_too_many_urls', 'simulation_ip_rate_limit', 'simulation_ip_blacklist',
@@ -1027,6 +1027,8 @@ class logs_controller
 				'subnet_abuse' => 'ACP_ANTISPAMGUARD_REASON_SUBNET_ABUSE',
 				'random_gmail' => 'ACP_ANTISPAMGUARD_REASON_RANDOM_GMAIL',
 				'hosting_provider' => 'ACP_ANTISPAMGUARD_REASON_HOSTING_PROVIDER',
+				'akismet_spam' => 'ACP_ANTISPAMGUARD_REASON_AKISMET_SPAM',
+				'simulation_akismet_spam' => 'ACP_ANTISPAMGUARD_REASON_SIMULATION_AKISMET_SPAM',
 				'possible_false_positive' => 'ACP_ANTISPAMGUARD_REASON_POSSIBLE_FALSE_POSITIVE',
 				'ip_blacklist' => 'ACP_ANTISPAMGUARD_REASON_IP_BLACKLIST',
 				'ip_reputation' => 'ACP_ANTISPAMGUARD_REASON_IP_REPUTATION',
@@ -1577,7 +1579,7 @@ class logs_controller
 			{
 				$class = 'asg-reason-rate-limit';
 			}
-			elseif (strpos($reason, 'content_filter') !== false || strpos($reason, 'too_many_urls') !== false)
+			elseif (strpos($reason, 'content_filter') !== false || strpos($reason, 'too_many_urls') !== false || strpos($reason, 'akismet_spam') !== false)
 			{
 				$class = 'asg-reason-content-filter';
 			}

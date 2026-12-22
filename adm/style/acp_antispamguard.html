@@ -758,6 +758,72 @@
             </div>
 		</div>
     </div>
+    <div class="asga-pane" data-asga-pane="akismet"{% if ASGA_TAB != 'akismet' %} hidden{% endif %}>
+        <div class="asga-card asg-panel"><h3 class="asga-card-title"><i class="icon fa-comments-o fa-fw" aria-hidden="true"></i> {{ lang('ACP_ANTISPAMGUARD_PANEL_AKISMET') }}</h3>
+            <p>{{ lang('ACP_ANTISPAMGUARD_PANEL_AKISMET_EXPLAIN') }}</p>
+            <div class="asga-alert asga-alert-info"><i class="icon fa-info-circle fa-fw" aria-hidden="true"></i><div class="asga-alert-body">{{ lang('ACP_ANTISPAMGUARD_AKISMET_PRIVACY') }}</div></div>
+            {% if AKISMET_ENABLED and not AKISMET_KEY_CONFIGURED %}<div class="asga-alert asga-alert-warn"><i class="icon fa-exclamation-triangle fa-fw" aria-hidden="true"></i><div class="asga-alert-body">{{ lang('ACP_ANTISPAMGUARD_AKISMET_NO_KEY') }}</div></div>{% endif %}
+            {% if S_AKISMET_PAUSED %}<div class="asga-alert asga-alert-warn"><i class="icon fa-exclamation-triangle fa-fw" aria-hidden="true"></i><div class="asga-alert-body">{{ lang('ACP_ANTISPAMGUARD_AKISMET_PAUSED') }}</div></div>{% endif %}
+            <div class="asga-setting">
+                <div class="asga-setting-text"><span class="asga-setting-label" id="antispamguard_akismet_enabled_label">{{ lang('ACP_ANTISPAMGUARD_AKISMET_ENABLE') }}</span><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_ENABLE_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><div class="asga-switch" role="radiogroup" aria-labelledby="antispamguard_akismet_enabled_label"><input type="radio" id="antispamguard_akismet_enabled_1" name="antispamguard_akismet_enabled" value="1"{% if AKISMET_ENABLED %} checked="checked"{% endif %}><label for="antispamguard_akismet_enabled_1">{{ lang('YES') }}</label><input type="radio" id="antispamguard_akismet_enabled_0" name="antispamguard_akismet_enabled" value="0"{% if not AKISMET_ENABLED %} checked="checked"{% endif %}><label for="antispamguard_akismet_enabled_0">{{ lang('NO') }}</label></div></div>
+            </div>
+            <div class="asga-setting">
+                <div class="asga-setting-text"><label class="asga-setting-label" for="antispamguard_akismet_api_key">{{ lang('ACP_ANTISPAMGUARD_AKISMET_API_KEY') }}</label><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_API_KEY_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><input type="password" id="antispamguard_akismet_api_key" name="antispamguard_akismet_api_key" value="" size="40" autocomplete="new-password">{% if AKISMET_KEY_CONFIGURED %}<br><small>{{ lang('ACP_ANTISPAMGUARD_SFS_API_KEY_CURRENT') }}: <strong>{{ AKISMET_KEY_MASKED }}</strong></small><br><input class="button2" type="submit" name="akismet_test" value="{{ lang('ACP_ANTISPAMGUARD_AKISMET_TEST') }}" data-ajax="false"> <input class="button2" type="submit" name="remove_akismet_api_key" value="{{ lang('ACP_ANTISPAMGUARD_SFS_API_KEY_REMOVE') }}" data-ajax="false" onclick="return confirm('{{ lang('ACP_ANTISPAMGUARD_AKISMET_API_KEY_REMOVE_CONFIRM')|e('js') }}');">{% endif %}</div>
+            </div>
+        </div>
+        <div class="asga-card asg-panel"><h3 class="asga-card-title"><i class="icon fa-check-square-o fa-fw" aria-hidden="true"></i> {{ lang('ACP_ANTISPAMGUARD_PANEL_AKISMET_SCOPE') }}</h3>
+            <div class="asga-setting">
+                <div class="asga-setting-text"><span class="asga-setting-label" id="antispamguard_akismet_check_register_label">{{ lang('ACP_ANTISPAMGUARD_AKISMET_CHECK_REGISTER') }}</span><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_CHECK_REGISTER_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><div class="asga-switch" role="radiogroup" aria-labelledby="antispamguard_akismet_check_register_label"><input type="radio" id="antispamguard_akismet_check_register_1" name="antispamguard_akismet_check_register" value="1"{% if AKISMET_CHECK_REGISTER %} checked="checked"{% endif %}><label for="antispamguard_akismet_check_register_1">{{ lang('YES') }}</label><input type="radio" id="antispamguard_akismet_check_register_0" name="antispamguard_akismet_check_register" value="0"{% if not AKISMET_CHECK_REGISTER %} checked="checked"{% endif %}><label for="antispamguard_akismet_check_register_0">{{ lang('NO') }}</label></div></div>
+            </div>
+            <div class="asga-setting">
+                <div class="asga-setting-text"><span class="asga-setting-label" id="antispamguard_akismet_check_posts_label">{{ lang('ACP_ANTISPAMGUARD_AKISMET_CHECK_POSTS') }}</span><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_CHECK_POSTS_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><div class="asga-switch" role="radiogroup" aria-labelledby="antispamguard_akismet_check_posts_label"><input type="radio" id="antispamguard_akismet_check_posts_1" name="antispamguard_akismet_check_posts" value="1"{% if AKISMET_CHECK_POSTS %} checked="checked"{% endif %}><label for="antispamguard_akismet_check_posts_1">{{ lang('YES') }}</label><input type="radio" id="antispamguard_akismet_check_posts_0" name="antispamguard_akismet_check_posts" value="0"{% if not AKISMET_CHECK_POSTS %} checked="checked"{% endif %}><label for="antispamguard_akismet_check_posts_0">{{ lang('NO') }}</label></div></div>
+            </div>
+            <div class="asga-setting">
+                <div class="asga-setting-text"><span class="asga-setting-label" id="antispamguard_akismet_check_contact_label">{{ lang('ACP_ANTISPAMGUARD_AKISMET_CHECK_CONTACT') }}</span><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_CHECK_CONTACT_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><div class="asga-switch" role="radiogroup" aria-labelledby="antispamguard_akismet_check_contact_label"><input type="radio" id="antispamguard_akismet_check_contact_1" name="antispamguard_akismet_check_contact" value="1"{% if AKISMET_CHECK_CONTACT %} checked="checked"{% endif %}><label for="antispamguard_akismet_check_contact_1">{{ lang('YES') }}</label><input type="radio" id="antispamguard_akismet_check_contact_0" name="antispamguard_akismet_check_contact" value="0"{% if not AKISMET_CHECK_CONTACT %} checked="checked"{% endif %}><label for="antispamguard_akismet_check_contact_0">{{ lang('NO') }}</label></div></div>
+            </div>
+            <div class="asga-setting">
+                <div class="asga-setting-text"><label class="asga-setting-label" for="antispamguard_akismet_skip_posts">{{ lang('ACP_ANTISPAMGUARD_AKISMET_SKIP_POSTS') }}</label><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_SKIP_POSTS_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><input type="number" id="antispamguard_akismet_skip_posts" name="antispamguard_akismet_skip_posts" value="{{ AKISMET_SKIP_POSTS }}" min="0" max="1000000"></div>
+            </div>
+            <div class="asga-setting">
+                <div class="asga-setting-text"><span class="asga-setting-label" id="antispamguard_akismet_send_email_label">{{ lang('ACP_ANTISPAMGUARD_AKISMET_SEND_EMAIL') }}</span><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_SEND_EMAIL_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><div class="asga-switch" role="radiogroup" aria-labelledby="antispamguard_akismet_send_email_label"><input type="radio" id="antispamguard_akismet_send_email_1" name="antispamguard_akismet_send_email" value="1"{% if AKISMET_SEND_EMAIL %} checked="checked"{% endif %}><label for="antispamguard_akismet_send_email_1">{{ lang('YES') }}</label><input type="radio" id="antispamguard_akismet_send_email_0" name="antispamguard_akismet_send_email" value="0"{% if not AKISMET_SEND_EMAIL %} checked="checked"{% endif %}><label for="antispamguard_akismet_send_email_0">{{ lang('NO') }}</label></div></div>
+            </div>
+        </div>
+        <div class="asga-card asg-panel"><h3 class="asga-card-title"><i class="icon fa-gavel fa-fw" aria-hidden="true"></i> {{ lang('ACP_ANTISPAMGUARD_PANEL_AKISMET_ACTION') }}</h3>
+            {% if S_AKISMET_NEEDS_ENGINE %}<div class="asga-alert asga-alert-warn"><i class="icon fa-exclamation-triangle fa-fw" aria-hidden="true"></i><div class="asga-alert-body">{{ lang('ACP_ANTISPAMGUARD_AKISMET_NEEDS_ENGINE') }}</div></div>{% endif %}
+            <div class="asga-setting">
+                <div class="asga-setting-text"><label class="asga-setting-label" for="antispamguard_akismet_action">{{ lang('ACP_ANTISPAMGUARD_AKISMET_ACTION') }}</label><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_ACTION_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><select id="antispamguard_akismet_action" name="antispamguard_akismet_action"><option value="score"{% if AKISMET_ACTION == 'score' %} selected="selected"{% endif %}>{{ lang('ACP_ANTISPAMGUARD_AKISMET_ACTION_SCORE') }}</option><option value="block"{% if AKISMET_ACTION == 'block' %} selected="selected"{% endif %}>{{ lang('ACP_ANTISPAMGUARD_AKISMET_ACTION_BLOCK') }}</option><option value="log_only"{% if AKISMET_ACTION == 'log_only' %} selected="selected"{% endif %}>{{ lang('ACP_ANTISPAMGUARD_AKISMET_ACTION_LOG') }}</option></select></div>
+            </div>
+            <div class="asga-setting">
+                <div class="asga-setting-text"><label class="asga-setting-label" for="antispamguard_decision_weight_akismet">{{ lang('ACP_ANTISPAMGUARD_AKISMET_WEIGHT') }}</label><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_WEIGHT_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><input type="number" id="antispamguard_decision_weight_akismet" name="antispamguard_decision_weight_akismet" value="{{ DECISION_WEIGHT_AKISMET }}" min="0" max="255"></div>
+            </div>
+            <div class="asga-setting">
+                <div class="asga-setting-text"><label class="asga-setting-label" for="antispamguard_akismet_member_action">{{ lang('ACP_ANTISPAMGUARD_AKISMET_MEMBER_ACTION') }}</label><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_MEMBER_ACTION_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><select id="antispamguard_akismet_member_action" name="antispamguard_akismet_member_action"><option value="queue"{% if AKISMET_MEMBER_ACTION == 'queue' %} selected="selected"{% endif %}>{{ lang('ACP_ANTISPAMGUARD_AKISMET_MEMBER_QUEUE') }}</option><option value="block"{% if AKISMET_MEMBER_ACTION == 'block' %} selected="selected"{% endif %}>{{ lang('ACP_ANTISPAMGUARD_AKISMET_ACTION_BLOCK') }}</option><option value="log_only"{% if AKISMET_MEMBER_ACTION == 'log_only' %} selected="selected"{% endif %}>{{ lang('ACP_ANTISPAMGUARD_AKISMET_ACTION_LOG') }}</option></select></div>
+            </div>
+            <div class="asga-setting">
+                <div class="asga-setting-text"><label class="asga-setting-label" for="antispamguard_akismet_timeout">{{ lang('ACP_ANTISPAMGUARD_AKISMET_TIMEOUT') }}</label><span class="asga-setting-explain">{{ lang('ACP_ANTISPAMGUARD_AKISMET_TIMEOUT_EXPLAIN') }}</span></div>
+                <div class="asga-setting-control"><input type="number" id="antispamguard_akismet_timeout" name="antispamguard_akismet_timeout" value="{{ AKISMET_TIMEOUT }}" min="1" max="10"></div>
+            </div>
+        </div>
+        <div class="asga-card asg-panel"><h3 class="asga-card-title"><i class="icon fa-heartbeat fa-fw" aria-hidden="true"></i> {{ lang('ACP_ANTISPAMGUARD_PANEL_AKISMET_STATUS') }}</h3>
+            <p>
+                {{ lang('ACP_ANTISPAMGUARD_SFS_API_KEY_CONFIGURED') }}{{ lang('COLON') }} <strong>{% if AKISMET_KEY_CONFIGURED %}{{ lang('YES') }}{% else %}{{ lang('NO') }}{% endif %}</strong><br>
+                {{ lang('ACP_ANTISPAMGUARD_AKISMET_COUNT_CHECKS') }}{{ lang('COLON') }} <strong>{{ AKISMET_COUNT_CHECKS }}</strong><br>
+                {{ lang('ACP_ANTISPAMGUARD_AKISMET_COUNT_SPAM') }}{{ lang('COLON') }} <strong>{{ AKISMET_COUNT_SPAM }}</strong><br>
+                {{ lang('ACP_ANTISPAMGUARD_AKISMET_LAST_OK') }}{{ lang('COLON') }} <strong>{% if AKISMET_LAST_OK %}{{ AKISMET_LAST_OK }}{% else %}{{ lang('ACP_ANTISPAMGUARD_AKISMET_NEVER') }}{% endif %}</strong><br>
+                {{ lang('ACP_ANTISPAMGUARD_AKISMET_LAST_ERROR') }}{{ lang('COLON') }} <strong>{% if AKISMET_LAST_ERROR_TIME %}{{ AKISMET_LAST_ERROR_TIME }}{% if AKISMET_LAST_ERROR %} (<samp>{{ AKISMET_LAST_ERROR|e }}</samp>){% endif %}{% else %}{{ lang('ACP_ANTISPAMGUARD_AKISMET_NEVER') }}{% endif %}</strong>
+            </p>
+        </div>
+    </div>
     <div class="asga-pane" data-asga-pane="maint"{% if ASGA_TAB != 'maint' %} hidden{% endif %}>
         <div class="asga-card asg-panel"><h3 class="asga-card-title"><i class="icon fa-bell fa-fw" aria-hidden="true"></i> {{ lang('ACP_ANTISPAMGUARD_PANEL_ALERTS') }}</h3>
             <p>{{ lang('ACP_ANTISPAMGUARD_PANEL_ALERTS_EXPLAIN') }}</p>
