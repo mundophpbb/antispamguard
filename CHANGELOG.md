@@ -1,5 +1,17 @@
 # AntiSpam Guard Changelog
 
+## 3.3.94
+
+- New: optional **Akismet** support, next to StopForumSpam. Akismet judges the content of a submission, StopForumSpam judges who sent it. Off by default; needs an API key from akismet.com.
+- New sub-tab **Settings › Akismet**: API key (masked, never exported) with a **Test key** button, switches for registrations, topics and replies, and the contact form, and a status panel (checks answered, judged as spam, last answer, last failure).
+- Registrations, guests and the contact form: the verdict adds points to the combined heuristic (default, 60 points), blocks, or is only logged. The new signal `akismet_spam` has its own weight and appears in the block logs and in simulation mode.
+- Posts by members: a flagged topic or reply goes to the **moderation queue** by default (or is blocked, or only logged). Members are checked even when form protection is set to guests only, so a hijacked account is caught. Edits and private messages are never sent.
+- Skipped: administrators, moderators, the bypass groups and, optionally, members with at least N posts.
+- Fail-open: if Akismet does not answer within the time limit the submission goes through. After three failures in a row the checks pause for five minutes.
+- Privacy: the panel lists what is sent (IP, user agent, referrer, username, optional e-mail, subject and text). A switch stops the e-mail address from being sent.
+- New help topic *Akismet*, in English, Brazilian Portuguese and French.
+- Added migration `v_3_3_94` with the new settings.
+
 ## 3.3.93
 
 - ACP redesigned in the Mundo phpBB layout (the same used by Advanced Login, Friendly URLs and Download Center): header with version and protection status, side menu in groups, page header with the **Help for this page** button, cards, Yes/No switches, settings rows and a save bar that stays in view.

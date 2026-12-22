@@ -84,6 +84,16 @@ class decision_engine
 			$reasons[] = 'sfs_reputation';
 		}
 
+		if (!empty($signals['akismet']))
+		{
+			// Akismet's verdict on the content. The default stays below the block
+			// score: alone it sends the submission to review, with another
+			// signal it blocks.
+			$contributions['akismet_spam'] = $this->weight('akismet', 60);
+			$score += $contributions['akismet_spam'];
+			$reasons[] = 'akismet_spam';
+		}
+
 		if (isset($signals['ip_reputation_score']))
 		{
 			$reputation_score = max(0, min(255, (int) $signals['ip_reputation_score']));
